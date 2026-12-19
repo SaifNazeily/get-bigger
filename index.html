@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="background-color" content="#000000">
+    <meta name="description" content="Get Bigger — Personal offline gym tracker with progressive overload alerts.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Get Bigger</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <link rel="stylesheet" href="./styles.css">
+</head>
+
+<body>
+
+    <!-- Top Header (Respects Galaxy A54 Punch-Hole Safe Area) -->
+    <header class="app-header">
+        <div class="header-left">
+            <h1 class="app-title">GET BIGGER</h1>
+            <span id="headerSubtitle" class="header-subtitle">Upper / Lower Tracker</span>
+        </div>
+        <div class="header-actions">
+            <button type="button" id="wakeLockBtn" class="pill-btn" aria-pressed="false"
+                title="Keep screen awake during workout">
+                <span class="pill-dot"></span>
+                <span id="wakeLockLabel">Awake</span>
+            </button>
+            <button type="button" id="timerToggleBtn" class="pill-btn pill-btn-accent" aria-expanded="false">
+                <span id="timerHeaderText">Rest</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Collapsible Rest Timer Bar -->
+    <section id="restTimerBar" class="rest-timer-bar hidden" aria-label="Rest Timer">
+        <div class="timer-top">
+            <div class="timer-readout-wrap">
+                <span class="timer-label">REST TIMER</span>
+                <span id="timerDisplay" class="timer-display">01:30</span>
+            </div>
+            <div class="timer-controls">
+                <button type="button" id="timerAdd15Btn" class="btn-mini">+15s</button>
+                <button type="button" id="timerResetBtn" class="btn-mini">Reset</button>
+                <button type="button" id="timerStopBtn" class="btn-mini btn-mini-danger">Stop</button>
+            </div>
+        </div>
+        <div class="timer-presets">
+            <button type="button" class="preset-btn" data-seconds="60">60s</button>
+            <button type="button" class="preset-btn" data-seconds="90">90s</button>
+            <button type="button" class="preset-btn" data-seconds="120">120s</button>
+            <button type="button" class="preset-btn" data-seconds="180">180s</button>
+        </div>
+    </section>
+
+    <!-- Main Scrollable Content -->
+    <main class="app-main">
+
+        <!-- ==================== TAB 1: LOG ==================== -->
+        <section id="view-log" class="tab-view active" aria-label="Log Workout">
+
+            <!-- Shown only when editing a saved workout from History -->
+            <div id="editModeBanner" class="edit-banner hidden">
+                <span>Editing saved workout</span>
+                <button type="button" id="cancelEditBtn" class="btn-mini">Cancel Edit</button>
+            </div>
+
+            <!-- Session Details Card -->
+            <div class="card session-card">
+                <div class="form-row-2">
+                    <div class="field">
+                        <label for="workoutDayType">Workout Day</label>
+                        <select id="workoutDayType" class="input-control"></select>
+                    </div>
+                    <div class="field">
+                        <label for="workoutDate">Date</label>
+                        <input type="date" id="workoutDate" class="input-control">
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="workoutNotes">Session Notes (optional)</label>
+                    <input type="text" id="workoutNotes" class="input-control"
+                        placeholder="Sleep, energy, soreness, gym notes...">
+                </div>
+
+                <div class="live-stats-strip">
+                    <div class="live-stat">
+                        <span class="live-stat-label">Exercises</span>
+                        <strong id="liveExCount">0</strong>
+                    </div>
+                    <div class="live-stat">
+                        <span class="live-stat-label">Done Sets</span>
+                        <strong id="liveSetCount">0</strong>
+                    </div>
+                    <div class="live-stat">
+                        <span class="live-stat-label">Volume</span>
+                        <strong id="liveVolumeDisplay">0 kg</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Exercises Container -->
+            <div id="activeExercisesList" class="exercises-stack"></div>
+
+            <!-- Empty State for Log -->
+            <div id="logEmptyState" class="empty-state">
+                <p class="empty-title">Ready to lift?</p>
+                <p class="empty-desc">Tap below to pick an exercise from the built-in Upper / Lower list.</p>
+            </div>
+
+            <!-- Add Exercise & Save Actions -->
+            <div class="log-actions">
+                <button type="button" id="openExercisePickerBtn" class="btn btn-outline-primary btn-block">
+                    + Add Exercise
+                </button>
+                <div class="log-footer-row">
+                    <button type="button" id="discardWorkoutBtn" class="btn btn-ghost">Clear</button>
+                    <button type="button" id="saveWorkoutBtn" class="btn btn-primary btn-grow">Finish &amp; Save
+                        Workout</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: HISTORY ==================== -->
+        <section id="view-history" class="tab-view" aria-label="Workout History">
+            <div class="card filter-card">
+                <div class="form-row-2">
+                    <div class="field">
+                        <label for="historyDayFilter">Day Type</label>
+                        <select id="historyDayFilter" class="input-control">
+                            <option value="ALL">All Day Types</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="historyDateFilter">Filter by Month</label>
+                        <input type="month" id="historyDateFilter" class="input-control">
+                    </div>
+                </div>
+                <button type="button" id="clearHistoryFiltersBtn" class="btn-link hidden">Reset Filters</button>
+            </div>
+
+            <div id="historyList" class="history-stack"></div>
+        </section>
+
+        <!-- ==================== TAB 3: PROGRESS ==================== -->
+        <section id="view-progress" class="tab-view" aria-label="Strength Progress">
+
+            <!-- Consistency Overview -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-label">This Week</span>
+                    <strong id="statThisWeek" class="stat-value">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">This Month</span>
+                    <strong id="statThisMonth" class="stat-value">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Total Volume</span>
+                    <strong id="statTotalVolume" class="stat-value">0 kg</strong>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Total PRs</span>
+                    <strong id="statTotalPRs" class="stat-value stat-green">0</strong>
+                </div>
+            </div>
+
+            <!-- Dedicated Needs Attention / Not Improved Section -->
+            <div class="card alert-card">
+                <div class="card-header-row">
+                    <div>
+                        <h2 class="card-title text-red">Needs Attention / Not Improved</h2>
+                        <p class="card-subtitle">Exercises that dropped or stayed stuck 2+ sessions</p>
+                    </div>
+                    <span id="alertCountBadge" class="badge badge-red">0</span>
+                </div>
+                <div id="needsAttentionList" class="attention-list"></div>
+            </div>
+
+            <!-- Exercise Progress Chart Card -->
+            <div class="card">
+                <h2 class="card-title">Exercise Trend</h2>
+                <div class="field">
+                    <label for="progressExerciseSelect">Choose Logged Exercise</label>
+                    <select id="progressExerciseSelect" class="input-control"></select>
+                </div>
+
+                <div class="segmented-control" id="chartMetricToggle" role="tablist">
+                    <button type="button" class="seg-btn active" data-metric="weight">Top Weight</button>
+                    <button type="button" class="seg-btn" data-metric="e1rm">Est. 1RM</button>
+                    <button type="button" class="seg-btn" data-metric="volume">Volume</button>
+                </div>
+
+                <div id="exercisePrSummary" class="pr-summary-row hidden">
+                    <div class="pr-chip">
+                        <span>Best Weight</span>
+                        <strong id="prBestWeight">-</strong>
+                    </div>
+                    <div class="pr-chip">
+                        <span>Best Est. 1RM</span>
+                        <strong id="prBestE1rm">-</strong>
+                    </div>
+                    <div class="pr-chip">
+                        <span>Best Volume</span>
+                        <strong id="prBestVolume">-</strong>
+                    </div>
+                </div>
+
+                <div id="progressChartContainer" class="chart-container"></div>
+                <div id="progressExerciseHistory" class="mini-history-list"></div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 4: SETTINGS ==================== -->
+        <section id="view-settings" class="tab-view" aria-label="Settings">
+
+            <!-- Install PWA Card -->
+            <div id="installAppCard" class="card">
+                <h2 class="card-title">Install on Galaxy A54</h2>
+                <p id="installStatusText" class="card-subtitle">
+                    Install Get Bigger to your Home Screen or Apps Screen for full-screen offline use.
+                </p>
+                <button type="button" id="installAppBtn" class="btn btn-primary btn-block hidden">
+                    Install App Now
+                </button>
+            </div>
+
+            <!-- Preferences Card -->
+            <div class="card">
+                <h2 class="card-title">Preferences</h2>
+
+                <div class="setting-row">
+                    <div>
+                        <div class="setting-name">Weight Unit</div>
+                        <div class="setting-desc">Quick buttons adjust by ±2.5 kg or ±5 lb</div>
+                    </div>
+                    <div class="segmented-control compact" id="unitToggle">
+                        <button type="button" class="seg-btn active" data-unit="kg">kg</button>
+                        <button type="button" class="seg-btn" data-unit="lb">lb</button>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <div class="setting-name">Haptic Vibration</div>
+                        <div class="setting-desc">Short pulse when checking sets or timer ends</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="hapticsToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <div class="setting-name">Keep Screen On</div>
+                        <div class="setting-desc">Prevent screen lock between sets (HTTPS only)</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="wakeLockSettingsToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Workout Day Types Manager -->
+            <div class="card">
+                <h2 class="card-title">Workout Day Types</h2>
+                <p class="card-subtitle">Add, rename, or delete split days</p>
+                <div class="add-row">
+                    <input type="text" id="newDayTypeInput" class="input-control"
+                        placeholder="e.g., Push, Pull, Conditioning">
+                    <button type="button" id="addDayTypeBtn" class="btn btn-primary">Add</button>
+                </div>
+                <div id="dayTypesList" class="manage-list"></div>
+            </div>
+
+            <!-- Data & Safe Backups -->
+            <div class="card">
+                <div class="card-header-row">
+                    <h2 class="card-title">Data &amp; Safe Backups</h2>
+                    <span id="storageUsedDisplay" class="badge badge-neutral">0 KB used</span>
+                </div>
+
+                <div class="warning-box">
+                    <strong>Backup Reminder:</strong> Your workouts live locally on your phone. Clearing Chrome or
+                    Samsung Internet site data will erase local logs—export a JSON backup regularly to keep your
+                    progress safe.
+                </div>
+
+                <div class="backup-actions">
+                    <button type="button" id="exportJsonBtn" class="btn btn-outline-primary btn-block">Export Backup
+                        (JSON)</button>
+                    <button type="button" id="exportCsvBtn" class="btn btn-outline btn-block">Export Spreadsheet
+                        (CSV)</button>
+                    <button type="button" id="importJsonBtn" class="btn btn-outline btn-block">Import Backup
+                        (JSON)</button>
+                    <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden">
+                </div>
+
+                <div class="danger-zone">
+                    <button type="button" id="clearAllDataBtn" class="btn btn-danger btn-block">Erase All Local
+                        Data</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Fixed Bottom Navigation Bar (Respects Samsung Gesture Bar) -->
+    <nav class="bottom-nav" aria-label="Main Navigation">
+        <button type="button" class="nav-btn active" data-tab="log">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6.5 6.5h11M6.5 17.5h11M3 10v4M21 10v4M6.5 4v16M17.5 4v16" />
+            </svg>
+            <span>Log</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="history">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+            </svg>
+            <span>History</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="progress">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 17l6-6 4 4 8-8" />
+                <path d="M17 7h4v4" />
+            </svg>
+            <span>Progress</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="settings">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path
+                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Settings</span>
+        </button>
+    </nav>
+
+    <!-- ==================== MODAL: EXERCISE PICKER ==================== -->
+    <div id="exercisePickerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+        <div class="modal-sheet">
+            <div class="modal-header">
+                <h2 id="pickerTitle" class="modal-title">Pick Exercise</h2>
+                <button type="button" id="closeExercisePickerBtn" class="icon-close-btn" aria-label="Close">×</button>
+            </div>
+
+            <div class="modal-controls">
+                <input type="search" id="exerciseSearchInput" class="input-control"
+                    placeholder="Search 70+ exercises..." autocomplete="off">
+                <div class="picker-filter-row">
+                    <div class="segmented-control compact" id="pickerSplitFilter">
+                        <button type="button" class="seg-btn active" data-split="Upper">Upper</button>
+                        <button type="button" class="seg-btn" data-split="Lower">Lower</button>
+                        <button type="button" class="seg-btn" data-split="All">All</button>
+                    </div>
+                    <select id="pickerMuscleFilter" class="input-control compact-select"
+                        aria-label="Filter by muscle group">
+                        <option value="ALL">All Muscles</option>
+                    </select>
+                </div>
+                <button type="button" id="openCustomExerciseBtn" class="btn btn-outline-primary btn-block btn-sm">
+                    + Add Custom Exercise
+                </button>
+            </div>
+
+            <div id="exercisePickerList" class="picker-list"></div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: CUSTOM EXERCISE ==================== -->
+    <div id="customExerciseModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="customExTitle">
+        <div class="modal-sheet modal-sheet-small">
+            <div class="modal-header">
+                <h2 id="customExTitle" class="modal-title">New Custom Exercise</h2>
+                <button type="button" id="closeCustomExerciseBtn" class="icon-close-btn" aria-label="Close">×</button>
+            </div>
+
+            <form id="customExerciseForm" class="modal-form">
+                <div class="field">
+                    <label for="customExName">Exercise Name</label>
+                    <input type="text" id="customExName" class="input-control" placeholder="e.g., Seal Row" required>
+                </div>
+
+                <div class="form-row-2">
+                    <div class="field">
+                        <label for="customExSplit">Split Tag</label>
+                        <select id="customExSplit" class="input-control">
+                            <option value="Upper">Upper</option>
+                            <option value="Lower">Lower</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="customExEquipment">Equipment</label>
+                        <select id="customExEquipment" class="input-control">
+                            <option value="Barbell">Barbell</option>
+                            <option value="Dumbbell">Dumbbell</option>
+                            <option value="Cable">Cable</option>
+                            <option value="Machine">Machine</option>
+                            <option value="Bodyweight">Bodyweight</option>
+                            <option value="Smith Machine">Smith Machine</option>
+                            <option value="Kettlebell">Kettlebell</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="customExMuscle">Muscle Group</label>
+                    <select id="customExMuscle" class="input-control">
+                        <option value="Chest">Chest</option>
+                        <option value="Back">Back</option>
+                        <option value="Shoulders">Shoulders</option>
+                        <option value="Biceps">Biceps</option>
+                        <option value="Triceps">Triceps</option>
+                        <option value="Forearms">Forearms</option>
+                        <option value="Quads">Quads</option>
+                        <option value="Hamstrings">Hamstrings</option>
+                        <option value="Glutes">Glutes</option>
+                        <option value="Calves">Calves</option>
+                        <option value="Core">Core</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">Save &amp; Add to Workout</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Feedback Banner -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="./app.js"></script>
+</body>
+
+</html>
