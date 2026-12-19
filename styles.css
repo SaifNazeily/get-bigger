@@ -1256,3 +1256,95 @@ body {
     max-width: 90vw;
     text-align: center;
 }
+
+/* ==================== ORGANIZED PICKER UPGRADE ==================== */
+.picker-count-sub {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.picker-top-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.picker-custom-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: var(--tap-min);
+}
+
+.muscle-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 0;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.muscle-chips::-webkit-scrollbar {
+    display: none;
+}
+
+.chip-btn {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.chip-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+}
+
+.picker-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.picker-group:last-child {
+    margin-bottom: 4px;
+}
+
+.picker-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #0b0d12;
+    border-left: 3px solid var(--primary);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #93c5fd;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.picker-group-header.recent {
+    border-left-color: var(--green);
+    color: var(--green);
+}
+
+.picker-group-count {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+}

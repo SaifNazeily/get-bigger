@@ -1,6 +1,7 @@
 /* =========================================================
    GET BIGGER — Offline-First Gym Tracker (Vanilla JS)
    Zero external dependencies | Internal storage in kg
+   v2: 114 organized exercises, muscle chips, recently used
    ========================================================= */
 
 (() => {
@@ -27,95 +28,157 @@
         "Arms & Core"
     ];
 
-    /* 70 Pre-Loaded Popular Gym Exercises (Upper / Lower tagged) */
+    const MUSCLE_ORDER = [
+        "Chest",
+        "Back",
+        "Shoulders",
+        "Biceps",
+        "Triceps",
+        "Forearms",
+        "Quads",
+        "Hamstrings",
+        "Glutes",
+        "Calves",
+        "Core"
+    ];
+
+    /* 114 Pre-Loaded Popular Gym Exercises (Organized by Split & Muscle) */
     const BUILTIN_EXERCISES = [
-        // UPPER — CHEST (10)
+        // UPPER — CHEST (15)
         { id: "flat-barbell-bench-press", name: "Flat Barbell Bench Press", split: "Upper", muscle: "Chest", equipment: "Barbell" },
         { id: "incline-barbell-bench-press", name: "Incline Barbell Bench Press", split: "Upper", muscle: "Chest", equipment: "Barbell" },
+        { id: "decline-barbell-bench-press", name: "Decline Barbell Bench Press", split: "Upper", muscle: "Chest", equipment: "Barbell" },
         { id: "flat-dumbbell-bench-press", name: "Flat Dumbbell Bench Press", split: "Upper", muscle: "Chest", equipment: "Dumbbell" },
         { id: "incline-dumbbell-press", name: "Incline Dumbbell Press", split: "Upper", muscle: "Chest", equipment: "Dumbbell" },
+        { id: "decline-dumbbell-press", name: "Decline Dumbbell Press", split: "Upper", muscle: "Chest", equipment: "Dumbbell" },
         { id: "machine-chest-press", name: "Machine Chest Press", split: "Upper", muscle: "Chest", equipment: "Machine" },
+        { id: "smith-flat-bench-press", name: "Smith Machine Flat Bench Press", split: "Upper", muscle: "Chest", equipment: "Smith Machine" },
         { id: "smith-incline-bench-press", name: "Smith Machine Incline Press", split: "Upper", muscle: "Chest", equipment: "Smith Machine" },
-        { id: "weighted-dip", name: "Weighted Dip", split: "Upper", muscle: "Chest", equipment: "Bodyweight" },
+        { id: "weighted-dip", name: "Weighted Dip (Chest)", split: "Upper", muscle: "Chest", equipment: "Bodyweight" },
         { id: "cable-chest-fly", name: "Cable Chest Fly", split: "Upper", muscle: "Chest", equipment: "Cable" },
+        { id: "low-to-high-cable-fly", name: "Low-to-High Cable Fly", split: "Upper", muscle: "Chest", equipment: "Cable" },
         { id: "pec-deck-fly", name: "Pec Deck Machine Fly", split: "Upper", muscle: "Chest", equipment: "Machine" },
+        { id: "dumbbell-chest-fly", name: "Dumbbell Chest Fly", split: "Upper", muscle: "Chest", equipment: "Dumbbell" },
         { id: "push-up", name: "Push-Up", split: "Upper", muscle: "Chest", equipment: "Bodyweight" },
 
-        // UPPER — BACK (12)
+        // UPPER — BACK (18)
         { id: "barbell-row", name: "Barbell Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
         { id: "pendlay-row", name: "Pendlay Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
+        { id: "t-bar-row", name: "T-Bar Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
+        { id: "meadows-row", name: "Meadows Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
         { id: "single-arm-dumbbell-row", name: "Single-Arm Dumbbell Row", split: "Upper", muscle: "Back", equipment: "Dumbbell" },
         { id: "chest-supported-row", name: "Chest-Supported Machine Row", split: "Upper", muscle: "Back", equipment: "Machine" },
-        { id: "t-bar-row", name: "T-Bar Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
         { id: "seated-cable-row", name: "Seated Cable Row", split: "Upper", muscle: "Back", equipment: "Cable" },
+        { id: "wide-grip-cable-row", name: "Wide-Grip Seated Cable Row", split: "Upper", muscle: "Back", equipment: "Cable" },
         { id: "lat-pulldown", name: "Lat Pulldown", split: "Upper", muscle: "Back", equipment: "Cable" },
         { id: "close-grip-lat-pulldown", name: "Close-Grip Lat Pulldown", split: "Upper", muscle: "Back", equipment: "Cable" },
+        { id: "single-arm-lat-pulldown", name: "Single-Arm Lat Pulldown", split: "Upper", muscle: "Back", equipment: "Cable" },
         { id: "pull-up", name: "Pull-Up", split: "Upper", muscle: "Back", equipment: "Bodyweight" },
         { id: "chin-up", name: "Chin-Up", split: "Upper", muscle: "Back", equipment: "Bodyweight" },
+        { id: "assisted-pull-up", name: "Assisted Pull-Up Machine", split: "Upper", muscle: "Back", equipment: "Machine" },
         { id: "straight-arm-cable-pulldown", name: "Straight-Arm Cable Pulldown", split: "Upper", muscle: "Back", equipment: "Cable" },
+        { id: "dumbbell-pullover", name: "Dumbbell Pullover", split: "Upper", muscle: "Back", equipment: "Dumbbell" },
         { id: "barbell-shrug", name: "Barbell Shrug", split: "Upper", muscle: "Back", equipment: "Barbell" },
+        { id: "dumbbell-shrug", name: "Dumbbell Shrug", split: "Upper", muscle: "Back", equipment: "Dumbbell" },
 
-        // UPPER — SHOULDERS (9)
+        // UPPER — SHOULDERS (14)
         { id: "overhead-press", name: "Overhead Press (Barbell)", split: "Upper", muscle: "Shoulders", equipment: "Barbell" },
         { id: "seated-dumbbell-shoulder-press", name: "Seated Dumbbell Shoulder Press", split: "Upper", muscle: "Shoulders", equipment: "Dumbbell" },
         { id: "machine-shoulder-press", name: "Machine Shoulder Press", split: "Upper", muscle: "Shoulders", equipment: "Machine" },
+        { id: "smith-machine-shoulder-press", name: "Smith Machine Shoulder Press", split: "Upper", muscle: "Shoulders", equipment: "Smith Machine" },
         { id: "arnold-press", name: "Arnold Press", split: "Upper", muscle: "Shoulders", equipment: "Dumbbell" },
         { id: "lateral-raise", name: "Dumbbell Lateral Raise", split: "Upper", muscle: "Shoulders", equipment: "Dumbbell" },
         { id: "cable-lateral-raise", name: "Cable Lateral Raise", split: "Upper", muscle: "Shoulders", equipment: "Cable" },
+        { id: "machine-lateral-raise", name: "Machine Lateral Raise", split: "Upper", muscle: "Shoulders", equipment: "Machine" },
+        { id: "dumbbell-front-raise", name: "Dumbbell Front Raise", split: "Upper", muscle: "Shoulders", equipment: "Dumbbell" },
+        { id: "upright-row", name: "Barbell / EZ-Bar Upright Row", split: "Upper", muscle: "Shoulders", equipment: "Barbell" },
         { id: "face-pull", name: "Face Pull", split: "Upper", muscle: "Shoulders", equipment: "Cable" },
         { id: "reverse-pec-deck", name: "Reverse Pec Deck (Rear Delt)", split: "Upper", muscle: "Shoulders", equipment: "Machine" },
         { id: "rear-delt-dumbbell-fly", name: "Rear Delt Dumbbell Fly", split: "Upper", muscle: "Shoulders", equipment: "Dumbbell" },
+        { id: "cable-rear-delt-fly", name: "Cable Rear Delt Fly", split: "Upper", muscle: "Shoulders", equipment: "Cable" },
 
-        // UPPER — BICEPS & FOREARMS (7)
+        // UPPER — BICEPS (11)
         { id: "barbell-curl", name: "Barbell Curl", split: "Upper", muscle: "Biceps", equipment: "Barbell" },
         { id: "ez-bar-curl", name: "EZ-Bar Curl", split: "Upper", muscle: "Biceps", equipment: "Barbell" },
+        { id: "dumbbell-bicep-curl", name: "Standing Dumbbell Curl", split: "Upper", muscle: "Biceps", equipment: "Dumbbell" },
         { id: "incline-dumbbell-curl", name: "Incline Dumbbell Curl", split: "Upper", muscle: "Biceps", equipment: "Dumbbell" },
         { id: "hammer-curl", name: "Hammer Curl", split: "Upper", muscle: "Biceps", equipment: "Dumbbell" },
         { id: "preacher-curl", name: "Preacher Curl", split: "Upper", muscle: "Biceps", equipment: "Machine" },
         { id: "cable-bicep-curl", name: "Cable Bicep Curl", split: "Upper", muscle: "Biceps", equipment: "Cable" },
-        { id: "wrist-curl", name: "Barbell Wrist Curl", split: "Upper", muscle: "Forearms", equipment: "Barbell" },
+        { id: "bayesian-cable-curl", name: "Bayesian Cable Curl", split: "Upper", muscle: "Biceps", equipment: "Cable" },
+        { id: "spider-curl", name: "Spider Curl", split: "Upper", muscle: "Biceps", equipment: "Dumbbell" },
+        { id: "concentration-curl", name: "Concentration Curl", split: "Upper", muscle: "Biceps", equipment: "Dumbbell" },
+        { id: "reverse-ez-bar-curl", name: "Reverse EZ-Bar Curl", split: "Upper", muscle: "Biceps", equipment: "Barbell" },
 
-        // UPPER — TRICEPS (6)
+        // UPPER — TRICEPS (11)
         { id: "tricep-rope-pushdown", name: "Tricep Rope Pushdown", split: "Upper", muscle: "Triceps", equipment: "Cable" },
         { id: "tricep-bar-pushdown", name: "Tricep Straight-Bar Pushdown", split: "Upper", muscle: "Triceps", equipment: "Cable" },
+        { id: "single-arm-cable-pushdown", name: "Single-Arm Cable Pushdown", split: "Upper", muscle: "Triceps", equipment: "Cable" },
         { id: "overhead-cable-tricep-ext", name: "Overhead Cable Tricep Extension", split: "Upper", muscle: "Triceps", equipment: "Cable" },
+        { id: "dumbbell-overhead-tricep-ext", name: "Dumbbell Overhead Tricep Extension", split: "Upper", muscle: "Triceps", equipment: "Dumbbell" },
         { id: "ez-bar-skullcrusher", name: "EZ-Bar Skullcrusher", split: "Upper", muscle: "Triceps", equipment: "Barbell" },
         { id: "close-grip-bench-press", name: "Close-Grip Bench Press", split: "Upper", muscle: "Triceps", equipment: "Barbell" },
-        { id: "dumbbell-overhead-tricep-ext", name: "Dumbbell Overhead Tricep Extension", split: "Upper", muscle: "Triceps", equipment: "Dumbbell" },
+        { id: "jm-press", name: "JM Press", split: "Upper", muscle: "Triceps", equipment: "Barbell" },
+        { id: "dip-machine", name: "Seated Tricep Dip Machine", split: "Upper", muscle: "Triceps", equipment: "Machine" },
+        { id: "bench-dip", name: "Bench Dip", split: "Upper", muscle: "Triceps", equipment: "Bodyweight" },
+        { id: "cable-tricep-kickback", name: "Cable Tricep Kickback", split: "Upper", muscle: "Triceps", equipment: "Cable" },
 
-        // LOWER — QUADS (9)
+        // UPPER — FOREARMS (3)
+        { id: "wrist-curl", name: "Barbell Wrist Curl", split: "Upper", muscle: "Forearms", equipment: "Barbell" },
+        { id: "reverse-wrist-curl", name: "Reverse Wrist Curl", split: "Upper", muscle: "Forearms", equipment: "Barbell" },
+        { id: "farmers-walk", name: "Dumbbell Farmer's Walk", split: "Upper", muscle: "Forearms", equipment: "Dumbbell" },
+
+        // LOWER — QUADS (13)
         { id: "barbell-squat", name: "Barbell Back Squat", split: "Lower", muscle: "Quads", equipment: "Barbell" },
         { id: "front-squat", name: "Front Squat", split: "Lower", muscle: "Quads", equipment: "Barbell" },
         { id: "hack-squat", name: "Hack Squat", split: "Lower", muscle: "Quads", equipment: "Machine" },
+        { id: "pendulum-squat", name: "Pendulum Squat", split: "Lower", muscle: "Quads", equipment: "Machine" },
+        { id: "v-squat", name: "V-Squat Machine", split: "Lower", muscle: "Quads", equipment: "Machine" },
+        { id: "belt-squat", name: "Belt Squat", split: "Lower", muscle: "Quads", equipment: "Machine" },
         { id: "leg-press", name: "Leg Press", split: "Lower", muscle: "Quads", equipment: "Machine" },
         { id: "smith-machine-squat", name: "Smith Machine Squat", split: "Lower", muscle: "Quads", equipment: "Smith Machine" },
         { id: "bulgarian-split-squat", name: "Bulgarian Split Squat", split: "Lower", muscle: "Quads", equipment: "Dumbbell" },
         { id: "dumbbell-walking-lunge", name: "Dumbbell Walking Lunge", split: "Lower", muscle: "Quads", equipment: "Dumbbell" },
+        { id: "reverse-lunge", name: "Dumbbell Reverse Lunge", split: "Lower", muscle: "Quads", equipment: "Dumbbell" },
         { id: "goblet-squat", name: "Goblet Squat", split: "Lower", muscle: "Quads", equipment: "Dumbbell" },
         { id: "leg-extension", name: "Leg Extension", split: "Lower", muscle: "Quads", equipment: "Machine" },
 
-        // LOWER — HAMSTRINGS & GLUTES (10)
+        // LOWER — HAMSTRINGS (8)
         { id: "conventional-deadlift", name: "Conventional Deadlift", split: "Lower", muscle: "Hamstrings", equipment: "Barbell" },
+        { id: "sumo-deadlift", name: "Sumo Deadlift", split: "Lower", muscle: "Hamstrings", equipment: "Barbell" },
         { id: "romanian-deadlift", name: "Romanian Deadlift (Barbell)", split: "Lower", muscle: "Hamstrings", equipment: "Barbell" },
+        { id: "stiff-leg-deadlift", name: "Stiff-Legged Deadlift", split: "Lower", muscle: "Hamstrings", equipment: "Barbell" },
         { id: "dumbbell-romanian-deadlift", name: "Dumbbell Romanian Deadlift", split: "Lower", muscle: "Hamstrings", equipment: "Dumbbell" },
         { id: "seated-leg-curl", name: "Seated Leg Curl", split: "Lower", muscle: "Hamstrings", equipment: "Machine" },
         { id: "lying-leg-curl", name: "Lying Leg Curl", split: "Lower", muscle: "Hamstrings", equipment: "Machine" },
+        { id: "nordic-hamstring-curl", name: "Nordic Hamstring Curl", split: "Lower", muscle: "Hamstrings", equipment: "Bodyweight" },
+
+        // LOWER — GLUTES (9)
         { id: "hip-thrust", name: "Barbell Hip Thrust", split: "Lower", muscle: "Glutes", equipment: "Barbell" },
+        { id: "machine-hip-thrust", name: "Hip Thrust Machine", split: "Lower", muscle: "Glutes", equipment: "Machine" },
+        { id: "glute-bridge", name: "Barbell Glute Bridge", split: "Lower", muscle: "Glutes", equipment: "Barbell" },
         { id: "back-extension", name: "45-Degree Back Extension", split: "Lower", muscle: "Glutes", equipment: "Bodyweight" },
+        { id: "cable-pull-through", name: "Cable Pull-Through", split: "Lower", muscle: "Glutes", equipment: "Cable" },
+        { id: "cable-glute-kickback", name: "Cable Glute Kickback", split: "Lower", muscle: "Glutes", equipment: "Cable" },
         { id: "hip-adduction-machine", name: "Hip Adduction Machine", split: "Lower", muscle: "Glutes", equipment: "Machine" },
         { id: "hip-abduction-machine", name: "Hip Abduction Machine", split: "Lower", muscle: "Glutes", equipment: "Machine" },
-        { id: "cable-pull-through", name: "Cable Pull-Through", split: "Lower", muscle: "Glutes", equipment: "Cable" },
+        { id: "step-up", name: "Dumbbell Step-Up", split: "Lower", muscle: "Glutes", equipment: "Dumbbell" },
 
-        // LOWER — CALVES (3)
+        // LOWER — CALVES (5)
         { id: "standing-calf-raise", name: "Standing Calf Raise", split: "Lower", muscle: "Calves", equipment: "Machine" },
         { id: "seated-calf-raise", name: "Seated Calf Raise", split: "Lower", muscle: "Calves", equipment: "Machine" },
         { id: "leg-press-calf-raise", name: "Leg Press Calf Raise", split: "Lower", muscle: "Calves", equipment: "Machine" },
+        { id: "smith-machine-calf-raise", name: "Smith Machine Calf Raise", split: "Lower", muscle: "Calves", equipment: "Smith Machine" },
+        { id: "single-leg-dumbbell-calf-raise", name: "Single-Leg Dumbbell Calf Raise", split: "Lower", muscle: "Calves", equipment: "Dumbbell" },
 
-        // LOWER / CORE (4)
+        // LOWER / CORE (7)
         { id: "hanging-leg-raise", name: "Hanging Leg Raise", split: "Lower", muscle: "Core", equipment: "Bodyweight" },
+        { id: "captains-chair-leg-raise", name: "Captain's Chair Leg Raise", split: "Lower", muscle: "Core", equipment: "Bodyweight" },
         { id: "cable-crunch", name: "Cable Crunch", split: "Lower", muscle: "Core", equipment: "Cable" },
+        { id: "machine-ab-crunch", name: "Ab Crunch Machine", split: "Lower", muscle: "Core", equipment: "Machine" },
         { id: "ab-wheel-rollout", name: "Ab Wheel Rollout", split: "Lower", muscle: "Core", equipment: "Bodyweight" },
-        { id: "decline-weighted-crunch", name: "Decline Weighted Crunch", split: "Lower", muscle: "Core", equipment: "Bodyweight" }
+        { id: "decline-weighted-crunch", name: "Decline Weighted Crunch", split: "Lower", muscle: "Core", equipment: "Bodyweight" },
+        { id: "pallof-press", name: "Cable Pallof Press", split: "Lower", muscle: "Core", equipment: "Cable" }
     ];
 
     /* ==================== APPLICATION STATE ==================== */
@@ -383,10 +446,6 @@
         });
     }
 
-    /**
-     * Evaluates one exercise session against its prior history (chronologically earlier).
-     * Returns status: "baseline" | "improved" | "matched" | "dropped" | "plateau"
-     */
     function evaluateAgainstHistory(currMetrics, priorEntries) {
         if (currMetrics.completedCount === 0) {
             return { status: "pending", statusDetail: "Complete sets to evaluate", isPR: false };
@@ -399,7 +458,6 @@
         const prev = priorEntries[priorEntries.length - 1];
         const EPS = 0.01;
 
-        // Best historical values for PR check
         let maxPriorWeight = 0;
         let maxPriorE1rm = 0;
         priorEntries.forEach((p) => {
@@ -411,7 +469,6 @@
             (currMetrics.topWeightKg > maxPriorWeight + EPS) ||
             (currMetrics.bestE1rmKg > maxPriorE1rm + EPS);
 
-        // Compare against most recent prior session
         const beatWeight = currMetrics.topWeightKg > prev.topWeightKg + EPS;
         const sameWeightMoreReps =
             Math.abs(currMetrics.topWeightKg - prev.topWeightKg) <= EPS &&
@@ -439,7 +496,6 @@
             return { status: "improved", statusDetail: detail, isPR };
         }
 
-        // Check exact match
         const exactMatch =
             Math.abs(currMetrics.topWeightKg - prev.topWeightKg) <= EPS &&
             currMetrics.topWeightBestReps === prev.topWeightBestReps &&
@@ -447,7 +503,6 @@
             currMetrics.totalReps === prev.totalReps;
 
         if (exactMatch) {
-            // Check if stuck without improving for 2+ consecutive sessions (including this one)
             let stuckStreak = 1;
             for (let i = priorEntries.length - 1; i >= 0; i--) {
                 if (priorEntries[i].status === "matched" || priorEntries[i].status === "plateau" || priorEntries[i].status === "dropped") {
@@ -470,7 +525,6 @@
             };
         }
 
-        // Otherwise: Dropped / No Improvement
         let dropDetail = "";
         if (currMetrics.topWeightKg < prev.topWeightKg - EPS) {
             dropDetail = `${formatSignedWeight(currMetrics.topWeightKg - prev.topWeightKg)} top weight vs last (${formatWeight(prev.topWeightKg)})`;
@@ -489,10 +543,6 @@
         };
     }
 
-    /**
-     * Re-evaluates all saved workouts in chronological order so editing or deleting
-     * an older session always keeps statuses, PRs, and plateau alerts 100% accurate.
-     */
     function recomputeAllWorkouts() {
         const ordered = sortWorkoutsChronologically(state.workouts);
         const historyByEx = new Map();
@@ -534,14 +584,9 @@
             workout.totalVolumeKg = round2(workoutTotalVol);
         });
 
-        // Store newest first for UI convenience
         state.workouts = ordered.reverse();
     }
 
-    /**
-     * Returns chronological prior entries for a given exercise, excluding the workout
-     * currently being edited (if any) and anything dated after the current draft date.
-     */
     function getPriorEntriesForDraft(exerciseId) {
         const ordered = sortWorkoutsChronologically(state.workouts);
         const list = [];
@@ -883,7 +928,7 @@
         updateLiveSummaryStrip();
     }
 
-    /* ==================== EXERCISE PICKER MODAL ==================== */
+    /* ==================== ORGANIZED EXERCISE PICKER MODAL ==================== */
 
     function inferDefaultPickerSplit(dayType) {
         const lower = String(dayType || "").toLowerCase();
@@ -892,13 +937,74 @@
         return "All";
     }
 
-    function populateMuscleFilter() {
-        const sel = document.getElementById("pickerMuscleFilter");
-        const muscles = Array.from(new Set(getAllExercises().map((e) => e.muscle))).sort();
-        sel.innerHTML =
-            `<option value="ALL">All Muscles</option>` +
-            muscles.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
-        sel.value = state.pickerMuscle;
+    function sortMuscles(muscleList) {
+        return [...muscleList].sort((a, b) => {
+            const ia = MUSCLE_ORDER.indexOf(a);
+            const ib = MUSCLE_ORDER.indexOf(b);
+            if (ia !== -1 && ib !== -1) return ia - ib;
+            if (ia !== -1) return -1;
+            if (ib !== -1) return 1;
+            return a.localeCompare(b);
+        });
+    }
+
+    function renderPickerMuscleChips() {
+        const chipsEl = document.getElementById("pickerMuscleChips");
+        const splitFiltered = getAllExercises().filter(
+            (ex) => state.pickerSplit === "All" || ex.split === state.pickerSplit
+        );
+
+        const muscles = sortMuscles(Array.from(new Set(splitFiltered.map((e) => e.muscle))));
+
+        if (state.pickerMuscle !== "ALL" && !muscles.includes(state.pickerMuscle)) {
+            state.pickerMuscle = "ALL";
+        }
+
+        const chips = [
+            `<button type="button" class="chip-btn ${state.pickerMuscle === "ALL" ? "active" : ""}" data-muscle="ALL">All</button>`,
+            ...muscles.map(
+                (m) =>
+                    `<button type="button" class="chip-btn ${state.pickerMuscle === m ? "active" : ""}" data-muscle="${escapeHtml(m)}">${escapeHtml(m)}</button>`
+            )
+        ];
+
+        chipsEl.innerHTML = chips.join("");
+    }
+
+    function getRecentlyUsedExercises(splitFilter, limit = 5) {
+        const seen = new Set();
+        const recent = [];
+
+        // state.workouts is already newest-first
+        for (const w of state.workouts) {
+            for (const ex of w.exercises || []) {
+                if (seen.has(ex.exerciseId)) continue;
+                const def = getExerciseById(ex.exerciseId);
+                if (!def) continue;
+                if (splitFilter !== "All" && def.split !== splitFilter) continue;
+                seen.add(ex.exerciseId);
+                recent.push(def);
+                if (recent.length >= limit) return recent;
+            }
+        }
+        return recent;
+    }
+
+    function renderPickerItemHtml(ex) {
+        const last = getMostRecentLoggedExercise(ex.id);
+        const lastHtml = last
+            ? `<span class="picker-item-last">Last: ${formatWeight(last.topWeightKg)} × ${last.topWeightBestReps}</span>`
+            : `<span class="picker-item-last">New</span>`;
+
+        return `
+      <button type="button" class="picker-item" data-pick-id="${escapeHtml(ex.id)}">
+        <div>
+          <span class="picker-item-name">${escapeHtml(ex.name)}</span>
+          <span class="picker-item-meta">${escapeHtml(ex.equipment)} · ${escapeHtml(ex.muscle)}</span>
+        </div>
+        ${lastHtml}
+      </button>
+    `;
     }
 
     function openExercisePicker() {
@@ -907,8 +1013,8 @@
         state.pickerSearch = "";
 
         document.getElementById("exerciseSearchInput").value = "";
-        populateMuscleFilter();
         updatePickerSplitButtons();
+        renderPickerMuscleChips();
         renderExercisePickerList();
 
         document.getElementById("exercisePickerModal").classList.remove("hidden");
@@ -926,6 +1032,7 @@
 
     function renderExercisePickerList() {
         const listEl = document.getElementById("exercisePickerList");
+        const countEl = document.getElementById("pickerResultCount");
         const q = state.pickerSearch.trim().toLowerCase();
 
         const filtered = getAllExercises().filter((ex) => {
@@ -938,29 +1045,56 @@
             return true;
         });
 
+        if (countEl) {
+            countEl.textContent = `${filtered.length} exercise${filtered.length === 1 ? "" : "s"}`;
+        }
+
         if (filtered.length === 0) {
-            listEl.innerHTML = `<div class="empty-state"><p class="empty-title">No exercises match</p><p class="empty-desc">Try switching to "All" or add a custom exercise above.</p></div>`;
+            listEl.innerHTML = `<div class="empty-state"><p class="empty-title">No exercises match</p><p class="empty-desc">Try tapping "All" or tap "+ Custom" to add your own.</p></div>`;
             return;
         }
 
-        listEl.innerHTML = filtered
-            .map((ex) => {
-                const last = getMostRecentLoggedExercise(ex.id);
-                const lastHtml = last
-                    ? `<span class="picker-item-last">Last: ${formatWeight(last.topWeightKg)} × ${last.topWeightBestReps}</span>`
-                    : `<span class="picker-item-last">New</span>`;
+        const sectionsHtml = [];
 
-                return `
-          <button type="button" class="picker-item" data-pick-id="${escapeHtml(ex.id)}">
-            <div>
-              <span class="picker-item-name">${escapeHtml(ex.name)}</span>
-              <span class="picker-item-meta">${escapeHtml(ex.split)} · ${escapeHtml(ex.muscle)} · ${escapeHtml(ex.equipment)}</span>
+        // Show Recently Used section at top when browsing without search/muscle filter
+        if (!q && state.pickerMuscle === "ALL") {
+            const recent = getRecentlyUsedExercises(state.pickerSplit, 5);
+            if (recent.length > 0) {
+                sectionsHtml.push(`
+          <div class="picker-group">
+            <div class="picker-group-header recent">
+              <span>★ Recently Used</span>
+              <span class="picker-group-count">${recent.length}</span>
             </div>
-            ${lastHtml}
-          </button>
-        `;
-            })
-            .join("");
+            ${recent.map(renderPickerItemHtml).join("")}
+          </div>
+        `);
+            }
+        }
+
+        // Group remaining exercises neatly by muscle group
+        const grouped = new Map();
+        filtered.forEach((ex) => {
+            if (!grouped.has(ex.muscle)) grouped.set(ex.muscle, []);
+            grouped.get(ex.muscle).push(ex);
+        });
+
+        const orderedMuscles = sortMuscles(Array.from(grouped.keys()));
+        orderedMuscles.forEach((muscle) => {
+            const items = grouped.get(muscle);
+            sectionsHtml.push(`
+        <div class="picker-group">
+          <div class="picker-group-header">
+            <span>${escapeHtml(muscle)}</span>
+            <span class="picker-group-count">${items.length}</span>
+          </div>
+          ${items.map(renderPickerItemHtml).join("")}
+        </div>
+      `);
+        });
+
+        listEl.innerHTML = sectionsHtml.join("");
+        listEl.scrollTop = 0;
     }
 
     function addExerciseToDraft(exerciseId) {
@@ -1048,7 +1182,6 @@
         recomputeAllWorkouts();
         saveWorkouts();
 
-        // Advance suggested day type for next workout if following Upper A / Lower A / Upper B / Lower B
         const nextDayMap = {
             "Upper A": "Lower A",
             "Lower A": "Upper B",
@@ -1180,7 +1313,7 @@
     function renderProgress() {
         const now = new Date();
         const startOfWeek = new Date(now);
-        const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
+        const dayOfWeek = (now.getDay() + 6) % 7;
         startOfWeek.setHours(0, 0, 0, 0);
         startOfWeek.setDate(now.getDate() - dayOfWeek);
 
@@ -1191,7 +1324,6 @@
         let totalVolKg = 0;
         let totalPRs = 0;
 
-        // Map latest entry per exercise (chronological)
         const ordered = sortWorkoutsChronologically(state.workouts);
         const exTimelineMap = new Map();
 
@@ -1229,7 +1361,6 @@
         document.getElementById("statTotalVolume").textContent = formatVolume(totalVolKg);
         document.getElementById("statTotalPRs").textContent = String(totalPRs);
 
-        // Needs Attention / Not Improved list
         const attentionItems = [];
         exTimelineMap.forEach((data) => {
             const entries = data.entries;
@@ -1281,7 +1412,6 @@
                 .join("");
         }
 
-        // Exercise selector dropdown
         const selectEl = document.getElementById("progressExerciseSelect");
         const loggedExercises = Array.from(exTimelineMap.values()).sort((a, b) => {
             const aLast = a.entries[a.entries.length - 1].date;
@@ -1331,13 +1461,12 @@
         document.getElementById("prBestE1rm").textContent = bestE1 > 0 ? formatWeight(bestE1) : "-";
         document.getElementById("prBestVolume").textContent = formatVolume(bestVol);
 
-        // Prepare series points in current display unit
         const points = entries.map((e) => {
             let rawKg = e.topWeightKg;
             if (state.chartMetric === "e1rm") rawKg = e.bestE1rmKg;
             if (state.chartMetric === "volume") rawKg = e.volumeKg;
             return {
-                date: e.date.slice(5), // MM-DD
+                date: e.date.slice(5),
                 val: kgToDisplay(rawKg),
                 status: e.status
             };
@@ -1345,7 +1474,6 @@
 
         chartBox.innerHTML = buildSvgLineChart(points, state.settings.unit);
 
-        // Recent sessions table below chart (newest first)
         miniList.innerHTML = [...entries]
             .reverse()
             .slice(0, 8)
@@ -1398,7 +1526,6 @@
             points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
         const yFor = (v) => padT + plotH - ((v - minV) / (maxV - minV || 1)) * plotH;
 
-        // Horizontal gridlines (3 levels)
         const gridLevels = [minV, (minV + maxV) / 2, maxV];
         const gridSvg = gridLevels
             .map((gv) => {
@@ -1438,7 +1565,6 @@
             })
             .join("");
 
-        // X-axis labels (first, middle, last to avoid overlap)
         const labelIndices = new Set([0, points.length - 1]);
         if (points.length >= 3) labelIndices.add(Math.floor((points.length - 1) / 2));
 
@@ -1535,7 +1661,7 @@
     function exportJsonBackup() {
         const payload = {
             app: "Get Bigger",
-            version: 1,
+            version: 2,
             exportedAt: new Date().toISOString(),
             settings: state.settings,
             dayTypes: state.dayTypes,
@@ -1740,7 +1866,6 @@
             renderLogView();
         });
 
-        // Smooth typing without losing decimal cursor
         exListEl.addEventListener("input", (e) => {
             const input = e.target.closest(".num-input");
             if (!input) return;
@@ -1797,7 +1922,7 @@
             showToast("Edit cancelled.");
         });
 
-        // Exercise Picker Modal
+        // Organized Exercise Picker Modal
         document.getElementById("closeExercisePickerBtn").addEventListener("click", closeExercisePicker);
         document.getElementById("exercisePickerModal").addEventListener("click", (e) => {
             if (e.target.id === "exercisePickerModal") closeExercisePicker();
@@ -1812,13 +1937,18 @@
             btn.addEventListener("click", () => {
                 state.pickerSplit = btn.dataset.split;
                 updatePickerSplitButtons();
+                renderPickerMuscleChips();
                 renderExercisePickerList();
             });
         });
 
-        document.getElementById("pickerMuscleFilter").addEventListener("change", (e) => {
-            state.pickerMuscle = e.target.value;
+        document.getElementById("pickerMuscleChips").addEventListener("click", (e) => {
+            const chip = e.target.closest(".chip-btn");
+            if (!chip) return;
+            state.pickerMuscle = chip.dataset.muscle;
+            renderPickerMuscleChips();
             renderExercisePickerList();
+            triggerHaptic(10);
         });
 
         document.getElementById("exercisePickerList").addEventListener("click", (e) => {

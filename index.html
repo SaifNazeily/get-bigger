@@ -111,7 +111,7 @@
             <!-- Empty State for Log -->
             <div id="logEmptyState" class="empty-state">
                 <p class="empty-title">Ready to lift?</p>
-                <p class="empty-desc">Tap below to pick an exercise from the built-in Upper / Lower list.</p>
+                <p class="empty-desc">Tap below to pick an exercise from the organized Upper / Lower library.</p>
             </div>
 
             <!-- Add Exercise & Save Actions -->
@@ -343,7 +343,7 @@
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
                 <path
-                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
             <span>Settings</span>
         </button>
@@ -353,27 +353,29 @@
     <div id="exercisePickerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
         <div class="modal-sheet">
             <div class="modal-header">
-                <h2 id="pickerTitle" class="modal-title">Pick Exercise</h2>
+                <div>
+                    <h2 id="pickerTitle" class="modal-title">Pick Exercise</h2>
+                    <span id="pickerResultCount" class="picker-count-sub">114 exercises</span>
+                </div>
                 <button type="button" id="closeExercisePickerBtn" class="icon-close-btn" aria-label="Close">×</button>
             </div>
 
             <div class="modal-controls">
-                <input type="search" id="exerciseSearchInput" class="input-control"
-                    placeholder="Search 70+ exercises..." autocomplete="off">
-                <div class="picker-filter-row">
-                    <div class="segmented-control compact" id="pickerSplitFilter">
-                        <button type="button" class="seg-btn active" data-split="Upper">Upper</button>
-                        <button type="button" class="seg-btn" data-split="Lower">Lower</button>
-                        <button type="button" class="seg-btn" data-split="All">All</button>
-                    </div>
-                    <select id="pickerMuscleFilter" class="input-control compact-select"
-                        aria-label="Filter by muscle group">
-                        <option value="ALL">All Muscles</option>
-                    </select>
+                <div class="picker-top-row">
+                    <input type="search" id="exerciseSearchInput" class="input-control"
+                        placeholder="Search exercise, muscle, equipment..." autocomplete="off">
+                    <button type="button" id="openCustomExerciseBtn"
+                        class="btn btn-outline-primary btn-sm picker-custom-btn">+ Custom</button>
                 </div>
-                <button type="button" id="openCustomExerciseBtn" class="btn btn-outline-primary btn-block btn-sm">
-                    + Add Custom Exercise
-                </button>
+
+                <div class="segmented-control" id="pickerSplitFilter" style="margin:0;">
+                    <button type="button" class="seg-btn active" data-split="Upper">Upper</button>
+                    <button type="button" class="seg-btn" data-split="Lower">Lower</button>
+                    <button type="button" class="seg-btn" data-split="All">All</button>
+                </div>
+
+                <div id="pickerMuscleChips" class="muscle-chips" role="tablist" aria-label="Filter by muscle group">
+                </div>
             </div>
 
             <div id="exercisePickerList" class="picker-list"></div>

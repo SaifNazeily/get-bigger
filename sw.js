@@ -3,7 +3,7 @@
    Bump CACHE_NAME (v1 -> v2) whenever you update app files
    ========================================================= */
 
-const CACHE_NAME = "get-bigger-v1";
+const CACHE_NAME = "get-bigger-v2";
 
 const APP_SHELL_ASSETS = [
     "./",
