@@ -1248,7 +1248,7 @@
 
     /* ==================== WAKE LOCK & REST TIMER ==================== */
 
-    function isWakeLockActive, summarizeBackupPayload(sentinel = state.wakeLockSentinel) {
+    function isWakeLockActive(sentinel = state.wakeLockSentinel) {
         return Boolean(sentinel && sentinel.released !== true);
     }
 
@@ -3247,6 +3247,6 @@ function summarizeBackupPayload(backup) {
             formatSignedVolume,
             computePrTypes,
             evaluateAgainstHistory,
-            isWakeLockActive        };
+            isWakeLockActive, summarizeBackupPayload};
     }
 })();
