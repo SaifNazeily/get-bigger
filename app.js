@@ -3215,6 +3215,17 @@
     if (typeof document !== "undefined") {
         init();
     }
+function summarizeBackupPayload(backup) {
+    const workouts = Array.isArray(backup && backup.workouts) ? backup.workouts : [];
+    const dates = workouts.map(w => w && w.date).filter(Boolean).sort();
+    return {
+        version: backup && backup.version ? backup.version : 1,
+        workoutCount: workouts.length,
+        dateRange: dates.length ? { start: dates[0], end: dates[dates.length - 1] } : null,
+        customExerciseCount: Array.isArray(backup && backup.customExercises) ? backup.customExercises.length : 0,
+        dayTypeCount: Array.isArray(backup && backup.dayTypes) ? backup.dayTypes.length : 0
+    };
+}
 
     if (typeof module !== "undefined" && module.exports) {
         module.exports = {

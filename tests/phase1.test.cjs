@@ -496,3 +496,19 @@ describe("R3 & R4 — Restored Regression Checks", () => {
         assert.equal(typeof app.displayToKg, "undefined");
     });
 });
+
+describe("R8 â€” Backup Summary Preview", () => {
+    it("summarizes version, workout count, and ISO date range", () => {
+        const summary = app.summarizeBackupPayload({
+            version: 2,
+            workouts: [{ date: "2026-12-20" }, { date: "2026-12-01" }],
+            customExercises: ["Incline DB Press"],
+            dayTypes: ["Push"]
+        });
+        assert.equal(summary.version, 2);
+        assert.equal(summary.workoutCount, 2);
+        assert.deepEqual(summary.dateRange, { start: "2026-12-01", end: "2026-12-20" });
+        assert.equal(summary.customExerciseCount, 1);
+        assert.equal(summary.dayTypeCount, 1);
+    });
+});
