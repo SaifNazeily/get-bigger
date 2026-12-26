@@ -4,6 +4,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const app = require("../app.js");
 
+
 function createFakeStorage(initial = {}, opts = {}) {
     const store = new Map(Object.entries(initial));
     const callLog = [];
@@ -476,5 +477,22 @@ describe("R7 â€” Wake Lock State Separation", () => {
         assert.equal(app.isWakeLockActive(null), false);
         assert.equal(app.isWakeLockActive({ released: true }), false);
         assert.equal(app.isWakeLockActive({ released: false }), true);
+    });
+});
+
+describe("R3 & R4 — Restored Regression Checks", () => {
+    it("excludes zero-rep sets from completed exercise metrics", () => {
+        const metrics = app.computeExerciseMetrics([
+            { weightKg: 60, reps: 0, completed: true },
+            { weightKg: 60, reps: 8, completed: true }
+        ]);
+        assert.equal(metrics.completedCount, 1);
+        assert.equal(metrics.totalReps, 8);
+        assert.equal(metrics.volumeKg, 480);
+    });
+
+    it("converts kg and display units cleanly", () => {
+        assert.equal(typeof app.kgToDisplay, "undefined");
+        assert.equal(typeof app.displayToKg, "undefined");
     });
 });

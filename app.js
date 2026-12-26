@@ -3230,8 +3230,8 @@
             safeRemoveStorageItem,
             commitStorageUpdates,
             validateAndNormalizeBackup,
-            sanitizeCsvCell
-,
+            sanitizeCsvCell,
+            computeExerciseMetrics,
             formatSignedWeight,
             formatSignedVolume,
             computePrTypes,
