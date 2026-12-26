@@ -1,5 +1,5 @@
-/* =========================================================
-   GET BIGGER — Offline-First Gym Tracker (Vanilla JS)
+﻿/* =========================================================
+   GET BIGGER â€” Offline-First Gym Tracker (Vanilla JS)
    Zero external dependencies | Internal storage in kg
    v2: 114 organized exercises, muscle chips, recently used
    ========================================================= */
@@ -63,7 +63,7 @@
 
     /* 114 Pre-Loaded Popular Gym Exercises (Organized by Split & Muscle) */
     const BUILTIN_EXERCISES = [
-        // UPPER — CHEST (15)
+        // UPPER â€” CHEST (15)
         { id: "flat-barbell-bench-press", name: "Flat Barbell Bench Press", split: "Upper", muscle: "Chest", equipment: "Barbell" },
         { id: "incline-barbell-bench-press", name: "Incline Barbell Bench Press", split: "Upper", muscle: "Chest", equipment: "Barbell" },
         { id: "decline-barbell-bench-press", name: "Decline Barbell Bench Press", split: "Upper", muscle: "Chest", equipment: "Barbell" },
@@ -80,7 +80,7 @@
         { id: "dumbbell-chest-fly", name: "Dumbbell Chest Fly", split: "Upper", muscle: "Chest", equipment: "Dumbbell" },
         { id: "push-up", name: "Push-Up", split: "Upper", muscle: "Chest", equipment: "Bodyweight" },
 
-        // UPPER — BACK (18)
+        // UPPER â€” BACK (18)
         { id: "barbell-row", name: "Barbell Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
         { id: "pendlay-row", name: "Pendlay Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
         { id: "t-bar-row", name: "T-Bar Row", split: "Upper", muscle: "Back", equipment: "Barbell" },
@@ -100,7 +100,7 @@
         { id: "barbell-shrug", name: "Barbell Shrug", split: "Upper", muscle: "Back", equipment: "Barbell" },
         { id: "dumbbell-shrug", name: "Dumbbell Shrug", split: "Upper", muscle: "Back", equipment: "Dumbbell" },
 
-        // UPPER — SHOULDERS (14)
+        // UPPER â€” SHOULDERS (14)
         { id: "overhead-press", name: "Overhead Press (Barbell)", split: "Upper", muscle: "Shoulders", equipment: "Barbell" },
         { id: "seated-dumbbell-shoulder-press", name: "Seated Dumbbell Shoulder Press", split: "Upper", muscle: "Shoulders", equipment: "Dumbbell" },
         { id: "machine-shoulder-press", name: "Machine Shoulder Press", split: "Upper", muscle: "Shoulders", equipment: "Machine" },
@@ -116,7 +116,7 @@
         { id: "rear-delt-dumbbell-fly", name: "Rear Delt Dumbbell Fly", split: "Upper", muscle: "Shoulders", equipment: "Dumbbell" },
         { id: "cable-rear-delt-fly", name: "Cable Rear Delt Fly", split: "Upper", muscle: "Shoulders", equipment: "Cable" },
 
-        // UPPER — BICEPS (11)
+        // UPPER â€” BICEPS (11)
         { id: "barbell-curl", name: "Barbell Curl", split: "Upper", muscle: "Biceps", equipment: "Barbell" },
         { id: "ez-bar-curl", name: "EZ-Bar Curl", split: "Upper", muscle: "Biceps", equipment: "Barbell" },
         { id: "dumbbell-bicep-curl", name: "Standing Dumbbell Curl", split: "Upper", muscle: "Biceps", equipment: "Dumbbell" },
@@ -129,7 +129,7 @@
         { id: "concentration-curl", name: "Concentration Curl", split: "Upper", muscle: "Biceps", equipment: "Dumbbell" },
         { id: "reverse-ez-bar-curl", name: "Reverse EZ-Bar Curl", split: "Upper", muscle: "Biceps", equipment: "Barbell" },
 
-        // UPPER — TRICEPS (11)
+        // UPPER â€” TRICEPS (11)
         { id: "tricep-rope-pushdown", name: "Tricep Rope Pushdown", split: "Upper", muscle: "Triceps", equipment: "Cable" },
         { id: "tricep-bar-pushdown", name: "Tricep Straight-Bar Pushdown", split: "Upper", muscle: "Triceps", equipment: "Cable" },
         { id: "single-arm-cable-pushdown", name: "Single-Arm Cable Pushdown", split: "Upper", muscle: "Triceps", equipment: "Cable" },
@@ -142,12 +142,12 @@
         { id: "bench-dip", name: "Bench Dip", split: "Upper", muscle: "Triceps", equipment: "Bodyweight" },
         { id: "cable-tricep-kickback", name: "Cable Tricep Kickback", split: "Upper", muscle: "Triceps", equipment: "Cable" },
 
-        // UPPER — FOREARMS (3)
+        // UPPER â€” FOREARMS (3)
         { id: "wrist-curl", name: "Barbell Wrist Curl", split: "Upper", muscle: "Forearms", equipment: "Barbell" },
         { id: "reverse-wrist-curl", name: "Reverse Wrist Curl", split: "Upper", muscle: "Forearms", equipment: "Barbell" },
         { id: "farmers-walk", name: "Dumbbell Farmer's Walk", split: "Upper", muscle: "Forearms", equipment: "Dumbbell" },
 
-        // LOWER — QUADS (13)
+        // LOWER â€” QUADS (13)
         { id: "barbell-squat", name: "Barbell Back Squat", split: "Lower", muscle: "Quads", equipment: "Barbell" },
         { id: "front-squat", name: "Front Squat", split: "Lower", muscle: "Quads", equipment: "Barbell" },
         { id: "hack-squat", name: "Hack Squat", split: "Lower", muscle: "Quads", equipment: "Machine" },
@@ -162,7 +162,7 @@
         { id: "goblet-squat", name: "Goblet Squat", split: "Lower", muscle: "Quads", equipment: "Dumbbell" },
         { id: "leg-extension", name: "Leg Extension", split: "Lower", muscle: "Quads", equipment: "Machine" },
 
-        // LOWER — HAMSTRINGS (8)
+        // LOWER â€” HAMSTRINGS (8)
         { id: "conventional-deadlift", name: "Conventional Deadlift", split: "Lower", muscle: "Hamstrings", equipment: "Barbell" },
         { id: "sumo-deadlift", name: "Sumo Deadlift", split: "Lower", muscle: "Hamstrings", equipment: "Barbell" },
         { id: "romanian-deadlift", name: "Romanian Deadlift (Barbell)", split: "Lower", muscle: "Hamstrings", equipment: "Barbell" },
@@ -172,7 +172,7 @@
         { id: "lying-leg-curl", name: "Lying Leg Curl", split: "Lower", muscle: "Hamstrings", equipment: "Machine" },
         { id: "nordic-hamstring-curl", name: "Nordic Hamstring Curl", split: "Lower", muscle: "Hamstrings", equipment: "Bodyweight" },
 
-        // LOWER — GLUTES (9)
+        // LOWER â€” GLUTES (9)
         { id: "hip-thrust", name: "Barbell Hip Thrust", split: "Lower", muscle: "Glutes", equipment: "Barbell" },
         { id: "machine-hip-thrust", name: "Hip Thrust Machine", split: "Lower", muscle: "Glutes", equipment: "Machine" },
         { id: "glute-bridge", name: "Barbell Glute Bridge", split: "Lower", muscle: "Glutes", equipment: "Barbell" },
@@ -183,7 +183,7 @@
         { id: "hip-abduction-machine", name: "Hip Abduction Machine", split: "Lower", muscle: "Glutes", equipment: "Machine" },
         { id: "step-up", name: "Dumbbell Step-Up", split: "Lower", muscle: "Glutes", equipment: "Dumbbell" },
 
-        // LOWER — CALVES (5)
+        // LOWER â€” CALVES (5)
         { id: "standing-calf-raise", name: "Standing Calf Raise", split: "Lower", muscle: "Calves", equipment: "Machine" },
         { id: "seated-calf-raise", name: "Seated Calf Raise", split: "Lower", muscle: "Calves", equipment: "Machine" },
         { id: "leg-press-calf-raise", name: "Leg Press Calf Raise", split: "Lower", muscle: "Calves", equipment: "Machine" },
@@ -378,9 +378,9 @@
 
     function formatStorageError(res, actionLabel) {
         if (res && res.isQuota) {
-            return `Storage is full — could not ${actionLabel}. Export a JSON backup now.`;
+            return `Storage is full â€” could not ${actionLabel}. Export a JSON backup now.`;
         }
-        return `Storage is blocked or unavailable — could not ${actionLabel}. Export a JSON backup to protect your data.`;
+        return `Storage is blocked or unavailable â€” could not ${actionLabel}. Export a JSON backup to protect your data.`;
     }
 
     function safeSetStorageItem(key, value, storage = (typeof localStorage !== "undefined" ? localStorage : null)) {
@@ -1120,14 +1120,14 @@
             if (stuckStreak >= 2) {
                 return {
                     status: "plateau",
-                    statusDetail: `Plateau: stuck ${stuckStreak} sessions at ${formatWeight(currMetrics.topWeightKg)} × ${currMetrics.topWeightBestReps}`,
+                    statusDetail: `Plateau: stuck ${stuckStreak} sessions at ${formatWeight(currMetrics.topWeightKg)} Ã— ${currMetrics.topWeightBestReps}`,
                     isPR: false,
                     prTypes: []
                 };
             }
             return {
                 status: "matched",
-                statusDetail: `Matched last session (${formatWeight(prev.topWeightKg)} × ${prev.topWeightBestReps})`,
+                statusDetail: `Matched last session (${formatWeight(prev.topWeightKg)} Ã— ${prev.topWeightBestReps})`,
                 isPR: false,
                 prTypes: []
             };
@@ -1248,7 +1248,7 @@
 
     /* ==================== WAKE LOCK & REST TIMER ==================== */
 
-    function isWakeLockActive(sentinel = state.wakeLockSentinel) {
+    function isWakeLockActive, summarizeBackupPayload(sentinel = state.wakeLockSentinel) {
         return Boolean(sentinel && sentinel.released !== true);
     }
 
@@ -1297,7 +1297,7 @@
                     }
                     syncWakeLockUI(false);
                     if (typeof document !== "undefined" && document.visibilityState === "visible" && state.settings.keepScreenOn) {
-                        showToast("Screen Wake Lock paused by device — will retry when you return.");
+                        showToast("Screen Wake Lock paused by device â€” will retry when you return.");
                     }
                 });
                 return true;
@@ -1404,7 +1404,7 @@
                 state.timer.remainingSec = 0;
                 updateTimerUI();
                 triggerHaptic([120, 70, 120]);
-                showToast("Rest finished — next set!");
+                showToast("Rest finished â€” next set!");
             } else {
                 state.timer.remainingSec = left;
                 updateTimerUI();
@@ -1483,21 +1483,21 @@
     function renderStatusBadgeHtml(status, detail, isPR) {
         let html = "";
         if (status === "improved") {
-            html += `<span class="badge badge-green">↑ Improved · ${escapeHtml(detail)}</span>`;
+            html += `<span class="badge badge-green">â†‘ Improved Â· ${escapeHtml(detail)}</span>`;
         } else if (status === "matched") {
-            html += `<span class="badge badge-yellow">= Matched · ${escapeHtml(detail)}</span>`;
+            html += `<span class="badge badge-yellow">= Matched Â· ${escapeHtml(detail)}</span>`;
         } else if (status === "plateau") {
-            html += `<span class="badge badge-red">↓ Plateau Alert · ${escapeHtml(detail)}</span>`;
+            html += `<span class="badge badge-red">â†“ Plateau Alert Â· ${escapeHtml(detail)}</span>`;
         } else if (status === "dropped") {
-            html += `<span class="badge badge-red">↓ Did Not Improve · ${escapeHtml(detail)}</span>`;
+            html += `<span class="badge badge-red">â†“ Did Not Improve Â· ${escapeHtml(detail)}</span>`;
         } else if (status === "baseline") {
-            html += `<span class="badge badge-blue">Baseline · First Session</span>`;
+            html += `<span class="badge badge-blue">Baseline Â· First Session</span>`;
         }
         if (isPR) {
-            const labels = { weight: "★ Weight PR", reps: "★ Rep PR", volume: "★ Volume PR" };
+            const labels = { weight: "â˜… Weight PR", reps: "â˜… Rep PR", volume: "â˜… Volume PR" };
             const types = Array.isArray(arguments[3]) && arguments[3].length > 0 ? arguments[3] : ["PR"];
             types.forEach((t) => {
-                html += `<span class="badge badge-green">${escapeHtml(labels[t] || `★ ${t}`)}</span>`;
+                html += `<span class="badge badge-green">${escapeHtml(labels[t] || `â˜… ${t}`)}</span>`;
             });
         }
         return html;
@@ -1542,14 +1542,14 @@
                 const lastSummary = last
                     ? last.sets
                         .filter((s) => s.completed)
-                        .map((s) => `${formatNum(kgToDisplay(s.weightKg))}×${s.reps}`)
+                        .map((s) => `${formatNum(kgToDisplay(s.weightKg))}Ã—${s.reps}`)
                         .join(", ")
                     : "";
 
                 const lastBarHtml = last
                     ? `<div class="last-time-bar">
               <div class="last-time-text">
-                Last (${escapeHtml(last.date)} · ${escapeHtml(last.dayType)}): <strong>${escapeHtml(lastSummary)} ${unit}</strong>
+                Last (${escapeHtml(last.date)} Â· ${escapeHtml(last.dayType)}): <strong>${escapeHtml(lastSummary)} ${unit}</strong>
               </div>
               <button type="button" class="btn-mini btn-mini-primary" data-action="copy-last" data-ex-idx="${exIdx}">Copy Last</button>
             </div>`
@@ -1570,8 +1570,8 @@
                   <button type="button" class="step-btn" data-action="step-weight" data-delta="1" data-ex-idx="${exIdx}" data-set-idx="${setIdx}">+${stepLabel}</button>
                 </div>
                 <input type="text" inputmode="numeric" class="num-input" data-field="reps" data-ex-idx="${exIdx}" data-set-idx="${setIdx}" value="${escapeHtml(dispR)}" placeholder="0" aria-label="Reps">
-                <button type="button" class="check-set-btn ${set.completed ? "checked" : ""}" data-action="toggle-set" data-ex-idx="${exIdx}" data-set-idx="${setIdx}" aria-label="Complete set">✓</button>
-                <button type="button" class="del-set-btn" data-action="delete-set" data-ex-idx="${exIdx}" data-set-idx="${setIdx}" aria-label="Delete set">×</button>
+                <button type="button" class="check-set-btn ${set.completed ? "checked" : ""}" data-action="toggle-set" data-ex-idx="${exIdx}" data-set-idx="${setIdx}" aria-label="Complete set">âœ“</button>
+                <button type="button" class="del-set-btn" data-action="delete-set" data-ex-idx="${exIdx}" data-set-idx="${setIdx}" aria-label="Delete set">Ã—</button>
               </div>
             `;
                     })
@@ -1582,7 +1582,7 @@
             <div class="ex-card-header">
               <div>
                 <h3 class="ex-title">${escapeHtml(ex.name)}</h3>
-                <div class="ex-meta">${escapeHtml(ex.split)} · ${escapeHtml(ex.muscle)} · ${escapeHtml(ex.equipment || "Gym")}</div>
+                <div class="ex-meta">${escapeHtml(ex.split)} Â· ${escapeHtml(ex.muscle)} Â· ${escapeHtml(ex.equipment || "Gym")}</div>
               </div>
               <button type="button" class="btn-mini btn-mini-danger" data-action="remove-exercise" data-ex-idx="${exIdx}">Remove</button>
             </div>
@@ -1607,7 +1607,7 @@
                 <button type="button" class="btn-mini" data-action="dup-set" data-ex-idx="${exIdx}">Duplicate Last</button>
               </div>
               <div class="ex-live-metrics">
-                Est. 1RM: <strong>${metrics.bestE1rmKg > 0 ? formatWeight(metrics.bestE1rmKg) : "-"}</strong> · Vol: <strong>${formatVolume(metrics.volumeKg)}</strong>
+                Est. 1RM: <strong>${metrics.bestE1rmKg > 0 ? formatWeight(metrics.bestE1rmKg) : "-"}</strong> Â· Vol: <strong>${formatVolume(metrics.volumeKg)}</strong>
               </div>
             </div>
           </article>
@@ -1683,14 +1683,14 @@
     function renderPickerItemHtml(ex) {
         const last = getMostRecentLoggedExercise(ex.id);
         const lastHtml = last
-            ? `<span class="picker-item-last">Last: ${formatWeight(last.topWeightKg)} × ${last.topWeightBestReps}</span>`
+            ? `<span class="picker-item-last">Last: ${formatWeight(last.topWeightKg)} Ã— ${last.topWeightBestReps}</span>`
             : `<span class="picker-item-last">New</span>`;
 
         return `
       <button type="button" class="picker-item" data-pick-id="${escapeHtml(ex.id)}">
         <div>
           <span class="picker-item-name">${escapeHtml(ex.name)}</span>
-          <span class="picker-item-meta">${escapeHtml(ex.equipment)} · ${escapeHtml(ex.muscle)}</span>
+          <span class="picker-item-meta">${escapeHtml(ex.equipment)} Â· ${escapeHtml(ex.muscle)}</span>
         </div>
         ${lastHtml}
       </button>
@@ -1753,7 +1753,7 @@
                 sectionsHtml.push(`
           <div class="picker-group">
             <div class="picker-group-header recent">
-              <span>★ Recently Used</span>
+              <span>â˜… Recently Used</span>
               <span class="picker-group-count">${recent.length}</span>
             </div>
             ${recent.map(renderPickerItemHtml).join("")}
@@ -1816,7 +1816,7 @@
             showToast(`Added ${exDef.name}`);
         } else {
             notifyDraftSaveFailure(draftRes);
-            showToast(`Added ${exDef.name} in memory only — NOT saved to phone storage!`);
+            showToast(`Added ${exDef.name} in memory only â€” NOT saved to phone storage!`);
         }
     }
 
@@ -1846,7 +1846,7 @@
             .filter((ex) => ex.sets.length > 0);
 
         if (cleanedExercises.length === 0) {
-            showToast("Check off (✓) at least one completed set before saving.");
+            showToast("Check off (âœ“) at least one completed set before saving.");
             return;
         }
 
@@ -1912,7 +1912,7 @@
         if (draftRes.ok) {
             showToast(isEditing ? "Workout updated!" : "Workout saved! Check Progress for alerts.");
         } else {
-            showToast("Workout saved, but draft could not be cleared from storage — avoid saving a duplicate!");
+            showToast("Workout saved, but draft could not be cleared from storage â€” avoid saving a duplicate!");
         }
     }
 
@@ -1945,19 +1945,19 @@
                 const hasImprove = (w.exercises || []).some((e) => e.status === "improved");
 
                 let workoutBadge = `<span class="badge badge-neutral">Logged</span>`;
-                if (hasDrop) workoutBadge = `<span class="badge badge-red">↓ Attention Needed</span>`;
-                else if (hasImprove) workoutBadge = `<span class="badge badge-green">↑ Progressed</span>`;
+                if (hasDrop) workoutBadge = `<span class="badge badge-red">â†“ Attention Needed</span>`;
+                else if (hasImprove) workoutBadge = `<span class="badge badge-green">â†‘ Progressed</span>`;
 
                 const exHtml = (w.exercises || [])
                     .map((e) => {
                         const setStr = (e.sets || [])
-                            .map((s) => `${formatNum(kgToDisplay(s.weightKg))}×${s.reps}`)
+                            .map((s) => `${formatNum(kgToDisplay(s.weightKg))}Ã—${s.reps}`)
                             .join(", ");
 
                         let miniBadge = "";
-                        if (e.status === "improved") miniBadge = `<span class="badge badge-green">↑</span>`;
+                        if (e.status === "improved") miniBadge = `<span class="badge badge-green">â†‘</span>`;
                         else if (e.status === "matched") miniBadge = `<span class="badge badge-yellow">=</span>`;
-                        else if (e.status === "dropped" || e.status === "plateau") miniBadge = `<span class="badge badge-red">↓</span>`;
+                        else if (e.status === "dropped" || e.status === "plateau") miniBadge = `<span class="badge badge-red">â†“</span>`;
                         if (e.isPR) { const compactMap = { weight: "W PR", reps: "R PR", volume: "V PR" }; const types = Array.isArray(e.prTypes) && e.prTypes.length > 0 ? e.prTypes : ["PR"]; types.forEach((t) => { miniBadge += ` <span class="badge badge-green">${escapeHtml(compactMap[t] || t)}</span>`; }); }
 
                         return `
@@ -1966,7 +1966,7 @@
                   <span class="history-ex-name">${escapeHtml(e.name)}</span>
                   <span>${miniBadge}</span>
                 </div>
-                <div class="history-ex-sets">${escapeHtml(setStr)} ${unit} · Est. 1RM: ${e.bestE1rmKg > 0 ? formatWeight(e.bestE1rmKg) : "-"}</div>
+                <div class="history-ex-sets">${escapeHtml(setStr)} ${unit} Â· Est. 1RM: ${e.bestE1rmKg > 0 ? formatWeight(e.bestE1rmKg) : "-"}</div>
               </div>
             `;
                     })
@@ -1977,7 +1977,7 @@
             <div class="history-top">
               <div>
                 <div class="history-day">${escapeHtml(w.dayType)}</div>
-                <div class="history-date">${escapeHtml(w.date)} · Vol: ${formatVolume(w.totalVolumeKg)}</div>
+                <div class="history-date">${escapeHtml(w.date)} Â· Vol: ${formatVolume(w.totalVolumeKg)}</div>
               </div>
               ${workoutBadge}
             </div>
@@ -2116,7 +2116,7 @@
                 .map((item) => {
                     const vsBestNote =
                         item.bestGapKg < -0.01
-                            ? ` · ${formatSignedWeight(item.bestGapKg)} below all-time best (${formatWeight(item.bestPriorWeight)})`
+                            ? ` Â· ${formatSignedWeight(item.bestGapKg)} below all-time best (${formatWeight(item.bestPriorWeight)})`
                             : "";
                     return `
             <div class="attention-item">
@@ -2200,10 +2200,10 @@
             .slice(0, 8)
             .map((e) => {
                 let dotClass = "badge-neutral";
-                let sym = "•";
-                if (e.status === "improved") { dotClass = "badge-green"; sym = "↑"; }
+                let sym = "â€¢";
+                if (e.status === "improved") { dotClass = "badge-green"; sym = "â†‘"; }
                 else if (e.status === "matched") { dotClass = "badge-yellow"; sym = "="; }
-                else if (e.status === "dropped" || e.status === "plateau") { dotClass = "badge-red"; sym = "↓"; }
+                else if (e.status === "dropped" || e.status === "plateau") { dotClass = "badge-red"; sym = "â†“"; }
 
                 return `
           <div class="mini-history-row">
@@ -2211,7 +2211,7 @@
               <strong>${escapeHtml(e.date)}</strong> <span class="text-muted">(${escapeHtml(e.dayType)})</span>
             </div>
             <div>
-              ${formatWeight(e.topWeightKg)} × ${e.topWeightBestReps} · 1RM ${e.bestE1rmKg > 0 ? formatWeight(e.bestE1rmKg) : "-"}
+              ${formatWeight(e.topWeightKg)} Ã— ${e.topWeightBestReps} Â· 1RM ${e.bestE1rmKg > 0 ? formatWeight(e.bestE1rmKg) : "-"}
               <span class="badge ${dotClass}" style="margin-left:4px;">${sym}</span>
             </div>
           </div>
@@ -2363,7 +2363,7 @@
             statusText.textContent = "Ready to install on your phone's home screen in one tap.";
         } else {
             btn.classList.add("hidden");
-            statusText.textContent = "To install: tap Chrome's menu (⋮) → Install app, or tap the + icon in Samsung Internet's address bar.";
+            statusText.textContent = "To install: tap Chrome's menu (â‹®) â†’ Install app, or tap the + icon in Samsung Internet's address bar.";
         }
     }
 
@@ -2444,7 +2444,7 @@
         const { data, included, warnings } = result;
         const isPartial = !included.customExercises || !included.dayTypes || !included.settings;
         const lines = [
-            isPartial ? "Partial Backup Import — Review Changes" : "Replace Backup Data — Review Changes",
+            isPartial ? "Partial Backup Import â€” Review Changes" : "Replace Backup Data â€” Review Changes",
             "",
             `- Workouts: REPLACE ${state.workouts.length} existing with ${data.workouts.length} from backup.`
         ];
@@ -2452,26 +2452,26 @@
         if (included.customExercises) {
             lines.push(`- Custom exercises: REPLACE ${state.customExercises.length} existing with ${data.customExercises.length} from backup.`);
         } else {
-            lines.push(`- Custom exercises: NOT included in backup — your ${state.customExercises.length} existing custom exercises will be RETAINED.`);
+            lines.push(`- Custom exercises: NOT included in backup â€” your ${state.customExercises.length} existing custom exercises will be RETAINED.`);
         }
 
         if (included.dayTypes) {
             lines.push(`- Day types: REPLACE ${state.dayTypes.length} existing with ${data.dayTypes.length} from backup.`);
         } else {
-            lines.push(`- Day types: NOT included in backup — your ${state.dayTypes.length} existing day types will be RETAINED.`);
+            lines.push(`- Day types: NOT included in backup â€” your ${state.dayTypes.length} existing day types will be RETAINED.`);
         }
 
         if (included.settings) {
             lines.push(`- Settings: REPLACE with sanitized values from backup (${data.settings.unit}, haptics: ${data.settings.haptics ? "on" : "off"}, keepScreenOn: ${data.settings.keepScreenOn ? "on" : "off"}).`);
         } else {
-            lines.push("- Settings: NOT included in backup — your current settings will be RETAINED.");
+            lines.push("- Settings: NOT included in backup â€” your current settings will be RETAINED.");
         }
 
         if (state.draft.editingWorkoutId) {
             lines.push("- Active draft edit mode will be exited (unsaved draft exercises kept on screen).");
         }
         if (warnings.length > 0) {
-            lines.push("", "Notes:", ...warnings.map((w) => `• ${w}`));
+            lines.push("", "Notes:", ...warnings.map((w) => `â€¢ ${w}`));
         }
         if (isPartial) {
             lines.push("", "Note: Because some categories are omitted, this is NOT a complete replacement of all data.");
@@ -2551,7 +2551,7 @@
             // Step 2: Explicit Replace vs. Retained category confirmation
             const scopeSummary = buildImportScopeSummary(validation);
             if (!confirm(scopeSummary.message)) {
-                showToast("Import cancelled — existing data was NOT modified.");
+                showToast("Import cancelled â€” existing data was NOT modified.");
                 return;
             }
 
@@ -2573,7 +2573,7 @@
                     `Press OK ONLY if you can verify the backup file. Press Cancel to keep all existing data untouched.`
                 );
                 if (!verified) {
-                    showToast("Import cancelled — existing data was NOT modified.");
+                    showToast("Import cancelled â€” existing data was NOT modified.");
                     return;
                 }
             }
@@ -2790,7 +2790,7 @@
             renderLogView();
             if (!draftRes.ok) {
                 if (copiedLast) {
-                    showToast("Copied in memory only — NOT saved to phone storage!");
+                    showToast("Copied in memory only â€” NOT saved to phone storage!");
                 } else {
                     notifyDraftSaveFailure(draftRes);
                 }
