@@ -253,20 +253,110 @@
         return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
     }
 
+    function round4(n) {
+        return Math.round((Number(n) + Number.EPSILON) * 10000) / 10000;
+    }
+
     function formatNum(n) {
         const val = round2(n);
         if (Number.isInteger(val)) return String(val);
         return String(val);
     }
 
+    function kgToDisplayForUnit(kg, unit = state.settings.unit) {
+        const num = kg === "" || kg == null ? 0 : Number(kg);
+        const safe = Number.isFinite(num) ? num : 0;
+        return unit === "lb" ? round2(safe * KG_TO_LB) : round2(safe);
+    }
+
+    function displayToKgForUnit(val, unit = state.settings.unit) {
+        const num = val === "" || val == null ? 0 : Number(val);
+        const safe = Number.isFinite(num) ? num : 0;
+        return unit === "lb" ? round4(safe / KG_TO_LB) : round4(safe);
+    }
+
     function kgToDisplay(kg) {
-        const num = Number(kg) || 0;
-        return state.settings.unit === "lb" ? round2(num * KG_TO_LB) : round2(num);
+        return kgToDisplayForUnit(kg, state.settings.unit);
     }
 
     function displayToKg(val) {
-        const num = Number(val) || 0;
-        return state.settings.unit === "lb" ? round2(num / KG_TO_LB) : round2(num);
+        return displayToKgForUnit(val, state.settings.unit);
+    }
+
+    function parseNumericDraftInput(raw, field, unit = state.settings.unit) {
+        const str = typeof raw === "string" ? raw : String(raw == null ? "" : raw);
+        const cleaned = str.replace(/,/g, ".").trim();
+        if (cleaned === "") {
+            return { valid: true, isEmpty: true, value: "" };
+        }
+        if (field === "weight") {
+            if (!/^(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) {
+                return { valid: false, isEmpty: false };
+            }
+            const parsed = Number(cleaned);
+            if (!Number.isFinite(parsed) || parsed < 0) {
+                return { valid: false, isEmpty: false };
+            }
+            return {
+                valid: true,
+                isEmpty: false,
+                displayValue: parsed,
+                value: displayToKgForUnit(parsed, unit)
+            };
+        }
+        if (field === "reps") {
+            if (!/^\d+$/.test(cleaned)) {
+                return { valid: false, isEmpty: false };
+            }
+            const parsed = parseInt(cleaned, 10);
+            if (!Number.isFinite(parsed) || parsed < 0) {
+                return { valid: false, isEmpty: false };
+            }
+            return {
+                valid: true,
+                isEmpty: false,
+                value: parsed
+            };
+        }
+        return { valid: false, isEmpty: false };
+    }
+
+    function hasValidCompletedReps(reps) {
+        if (reps === "" || reps == null || typeof reps === "boolean") return false;
+        const n = Number(reps);
+        return Number.isFinite(n) && Number.isInteger(n) && n > 0;
+    }
+
+    function canCompleteSet(set) {
+        if (!isPlainObject(set)) return false;
+        if (!hasValidCompletedReps(set.reps)) return false;
+        if (set.weightKg === "" || set.weightKg == null) return true;
+        const w = Number(set.weightKg);
+        return Number.isFinite(w) && w >= 0;
+    }
+
+    function inspectDraftSetsBeforeSave(exercises) {
+        let validCompletedCount = 0;
+        let uncheckedCount = 0;
+        let invalidCheckedCount = 0;
+        (exercises || []).forEach((ex) => {
+            ((ex && ex.sets) || []).forEach((s) => {
+                if (!isPlainObject(s)) return;
+                if (!s.completed) {
+                    uncheckedCount++;
+                } else if (canCompleteSet(s)) {
+                    validCompletedCount++;
+                } else {
+                    invalidCheckedCount++;
+                }
+            });
+        });
+        return {
+            validCompletedCount,
+            uncheckedCount,
+            invalidCheckedCount,
+            skippedCount: uncheckedCount + invalidCheckedCount
+        };
     }
 
     function formatWeight(kg) {
@@ -929,7 +1019,7 @@
     /* ==================== STRENGTH MATH & ALERTS ENGINE ==================== */
 
     function computeExerciseMetrics(sets) {
-        const validSets = (sets || []).filter((s) => s.completed && Number(s.reps) > 0 && Number(s.weightKg) >= 0);
+        const validSets = (sets || []).filter((s) => s && s.completed && canCompleteSet(s));
         let topWeightKg = 0;
         let topWeightBestReps = 0;
         let bestE1rmKg = 0;
@@ -937,7 +1027,7 @@
         let totalReps = 0;
 
         validSets.forEach((s) => {
-            const w = Number(s.weightKg) || 0;
+            const w = s.weightKg === "" || s.weightKg == null ? 0 : (Number(s.weightKg) || 0);
             const r = Number(s.reps) || 0;
             volumeKg += w * r;
             totalReps += r;
@@ -956,10 +1046,10 @@
 
         return {
             completedCount: validSets.length,
-            topWeightKg: round2(topWeightKg),
+            topWeightKg: round4(topWeightKg),
             topWeightBestReps,
-            bestE1rmKg: round2(bestE1rmKg),
-            volumeKg: round2(volumeKg),
+            bestE1rmKg: round4(bestE1rmKg),
+            volumeKg: round4(volumeKg),
             totalReps
         };
     }
@@ -1114,7 +1204,7 @@
                 }
             });
 
-            workout.totalVolumeKg = round2(workoutTotalVol);
+            workout.totalVolumeKg = round4(workoutTotalVol);
         });
 
         return ordered.reverse();
@@ -1680,6 +1770,32 @@
             return;
         }
 
+        const setAudit = inspectDraftSetsBeforeSave(state.draft.exercises);
+        if (setAudit.validCompletedCount === 0) {
+            showToast("Check off (✓) at least one completed set with at least 1 rep before saving.");
+            return;
+        }
+
+        if (setAudit.skippedCount > 0) {
+            const parts = [];
+            if (setAudit.uncheckedCount > 0) {
+                parts.push(`${setAudit.uncheckedCount} unchecked set${setAudit.uncheckedCount === 1 ? "" : "s"}`);
+            }
+            if (setAudit.invalidCheckedCount > 0) {
+                parts.push(`${setAudit.invalidCheckedCount} checked set${setAudit.invalidCheckedCount === 1 ? "" : "s"} with 0/empty reps`);
+            }
+            const warnMsg =
+                `${parts.join(" and ")} will be skipped and NOT saved.
+
+` +
+                `Continue saving ${setAudit.validCompletedCount} completed set${setAudit.validCompletedCount === 1 ? "" : "s"}?
+` +
+                `(Press Cancel to go back and check off or update your sets.)`;
+            if (!confirm(warnMsg)) {
+                return;
+            }
+        }
+
         const cleanedExercises = state.draft.exercises
             .map((ex) => ({
                 exerciseId: ex.exerciseId,
@@ -1688,9 +1804,9 @@
                 muscle: ex.muscle,
                 equipment: ex.equipment,
                 sets: ex.sets
-                    .filter((s) => s.completed && Number(s.reps) > 0)
+                    .filter((s) => s.completed && canCompleteSet(s))
                     .map((s) => ({
-                        weightKg: round2(Number(s.weightKg) || 0),
+                        weightKg: round4(s.weightKg === "" || s.weightKg == null ? 0 : (Number(s.weightKg) || 0)),
                         reps: Math.max(1, Math.round(Number(s.reps) || 0)),
                         completed: true
                     }))
@@ -2609,15 +2725,25 @@
                 const set = ex.sets[setIdx];
                 if (!set) return;
                 const deltaDir = Number(btn.dataset.delta);
-                const currentDisplay = kgToDisplay(Number(set.weightKg) || 0);
+                const baseWeightKg = set.weightKg === "" || set.weightKg == null ? 0 : (Number(set.weightKg) || 0);
+                const currentDisplay = kgToDisplay(baseWeightKg);
                 const nextDisplay = Math.max(0, round2(currentDisplay + deltaDir * getStepSizeDisplay()));
                 set.weightKg = displayToKg(nextDisplay);
                 triggerHaptic(12);
             } else if (action === "toggle-set") {
                 const set = ex.sets[setIdx];
                 if (!set) return;
-                set.completed = !set.completed;
-                if (set.completed) triggerHaptic(28);
+                if (!set.completed) {
+                    if (!canCompleteSet(set)) {
+                        set.completed = false;
+                        showToast("Enter at least 1 rep before checking off this set.");
+                        return;
+                    }
+                    set.completed = true;
+                    triggerHaptic(28);
+                } else {
+                    set.completed = false;
+                }
             } else if (action === "delete-set") {
                 ex.sets.splice(setIdx, 1);
             } else if (action === "add-set") {
@@ -2661,16 +2787,34 @@
             const set = state.draft.exercises[exIdx]?.sets[setIdx];
             if (!set) return;
 
-            const cleaned = input.value.replace(",", ".").trim();
-            if (field === "weight") {
-                const parsed = parseFloat(cleaned);
-                set.weightKg = Number.isFinite(parsed) && parsed >= 0 ? displayToKg(parsed) : 0;
-            } else if (field === "reps") {
-                const parsed = parseInt(cleaned, 10);
-                set.reps = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+            const parsed = parseNumericDraftInput(input.value, field, state.settings.unit);
+            if (!parsed.valid) {
+                updateLiveSummaryStrip();
+                return;
             }
+
+            let autoUnchecked = false;
+            if (field === "weight") {
+                set.weightKg = parsed.value;
+            } else if (field === "reps") {
+                set.reps = parsed.value;
+                if (set.completed && !canCompleteSet(set)) {
+                    set.completed = false;
+                    autoUnchecked = true;
+                    const row = input.closest(".set-row");
+                    if (row) {
+                        row.classList.remove("completed");
+                        const checkBtn = row.querySelector(".check-set-btn");
+                        if (checkBtn) checkBtn.classList.remove("checked");
+                    }
+                }
+            }
+
             const draftRes = saveDraft();
             if (!draftRes.ok) notifyDraftSaveFailure(draftRes);
+            if (autoUnchecked) {
+                showToast("Set unchecked because reps were cleared or set to 0.");
+            }
             updateLiveSummaryStrip();
         });
 
@@ -3072,7 +3216,18 @@
             safeRemoveStorageItem,
             commitStorageUpdates,
             validateAndNormalizeBackup,
-            sanitizeCsvCell
+            sanitizeCsvCell,
+            KG_TO_LB,
+            round2,
+            round4,
+            formatNum,
+            kgToDisplayForUnit,
+            displayToKgForUnit,
+            parseNumericDraftInput,
+            hasValidCompletedReps,
+            canCompleteSet,
+            inspectDraftSetsBeforeSave,
+            computeExerciseMetrics
         };
     }
 })();

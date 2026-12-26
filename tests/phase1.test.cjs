@@ -431,3 +431,137 @@ describe("R2 — CSV Formula Injection Protection & Headers", () => {
         assert.equal(app.sanitizeCsvCell(undefined), `""`);
     });
 });
+
+describe("R3 — Zero-Rep Set Completion Guard & Unchecked Set Save Audit", () => {
+    it("blocks completing zero-rep, empty-rep, non-integer, or negative-weight sets", () => {
+        assert.equal(app.hasValidCompletedReps(0), false);
+        assert.equal(app.hasValidCompletedReps(""), false);
+        assert.equal(app.hasValidCompletedReps(null), false);
+        assert.equal(app.hasValidCompletedReps(undefined), false);
+        assert.equal(app.hasValidCompletedReps(-5), false);
+        assert.equal(app.hasValidCompletedReps(8.5), false);
+        assert.equal(app.hasValidCompletedReps(true), false);
+        assert.equal(app.hasValidCompletedReps(1), true);
+        assert.equal(app.hasValidCompletedReps(12), true);
+
+        assert.equal(app.canCompleteSet({ weightKg: 60, reps: 0, completed: false }), false);
+        assert.equal(app.canCompleteSet({ weightKg: 60, reps: "", completed: false }), false);
+        assert.equal(app.canCompleteSet({ weightKg: -5, reps: 8, completed: false }), false);
+        assert.equal(app.canCompleteSet({ weightKg: NaN, reps: 8, completed: false }), false);
+        assert.equal(app.canCompleteSet(null), false);
+
+        // Bodyweight (0 kg or empty weight) with >= 1 rep IS valid to complete
+        assert.equal(app.canCompleteSet({ weightKg: 0, reps: 10, completed: false }), true);
+        assert.equal(app.canCompleteSet({ weightKg: "", reps: 1, completed: false }), true);
+        assert.equal(app.canCompleteSet({ weightKg: 61.235, reps: 8, completed: false }), true);
+    });
+
+    it("accurately counts valid completed, unchecked, and invalid-checked sets before save", () => {
+        const draftExercises = [
+            {
+                exerciseId: "flat-barbell-bench-press",
+                sets: [
+                    { weightKg: 100, reps: 8, completed: true },
+                    { weightKg: 100, reps: 8, completed: false },
+                    { weightKg: 100, reps: 0, completed: true },
+                    { weightKg: "", reps: "", completed: false }
+                ]
+            },
+            {
+                exerciseId: "pull-up",
+                sets: [
+                    { weightKg: "", reps: 10, completed: true }
+                ]
+            }
+        ];
+
+        const summary = app.inspectDraftSetsBeforeSave(draftExercises);
+        assert.deepEqual(summary, {
+            validCompletedCount: 2,
+            uncheckedCount: 2,
+            invalidCheckedCount: 1,
+            skippedCount: 3
+        });
+
+        assert.deepEqual(app.inspectDraftSetsBeforeSave([]), {
+            validCompletedCount: 0,
+            uncheckedCount: 0,
+            invalidCheckedCount: 0,
+            skippedCount: 0
+        });
+    });
+});
+
+describe("R4 — Exact lb/kg Round-Trip Precision & Empty Input Handling", () => {
+    it("achieves zero rounding drift across every 0.5 lb step (0.5..1000 lb) and 0.25 kg step (0.25..500 kg)", () => {
+        for (let i = 1; i <= 2000; i++) {
+            const lb = i * 0.5;
+            const kg = app.displayToKgForUnit(lb, "lb");
+            const roundTripLb = app.kgToDisplayForUnit(kg, "lb");
+            assert.equal(roundTripLb, lb, `Expected 0 drift at ${lb} lb, got ${roundTripLb} (kg=${kg})`);
+        }
+
+        // Explicitly verify known historical drift values
+        for (const keyLb of [135, 185, 225, 315, 405]) {
+            const kg = app.displayToKgForUnit(keyLb, "lb");
+            assert.equal(app.kgToDisplayForUnit(kg, "lb"), keyLb);
+            assert.equal(app.formatNum(app.kgToDisplayForUnit(kg, "lb")), String(keyLb));
+        }
+
+        for (let i = 1; i <= 2000; i++) {
+            const kgIn = i * 0.25;
+            const storedKg = app.displayToKgForUnit(kgIn, "kg");
+            const roundTripKg = app.kgToDisplayForUnit(storedKg, "kg");
+            assert.equal(roundTripKg, kgIn, `Expected 0 drift at ${kgIn} kg, got ${roundTripKg}`);
+        }
+    });
+
+    it("preserves legacy stored 2-decimal kg records without mutating them", () => {
+        // Legacy 135 lb saved under old round2 was 61.23 kg; validateAndNormalizeBackup keeps exact number
+        const legacy = makeValidV2Backup();
+        legacy.workouts[0].exercises[0].sets[0].weightKg = 61.23;
+        const res = app.validateAndNormalizeBackup(legacy);
+        assert.equal(res.ok, true);
+        assert.equal(res.data.workouts[0].exercises[0].sets[0].weightKg, 61.23);
+    });
+
+    it("parses empty draft inputs as blank strings instead of snapping to 0, supports comma decimals, and rejects garbage", () => {
+        assert.deepEqual(app.parseNumericDraftInput("", "weight", "kg"), { valid: true, isEmpty: true, value: "" });
+        assert.deepEqual(app.parseNumericDraftInput("   ", "reps", "kg"), { valid: true, isEmpty: true, value: "" });
+
+        const commaKg = app.parseNumericDraftInput("62,5", "weight", "kg");
+        assert.equal(commaKg.valid, true);
+        assert.equal(commaKg.isEmpty, false);
+        assert.equal(commaKg.value, 62.5);
+
+        const lb135 = app.parseNumericDraftInput("135", "weight", "lb");
+        assert.equal(lb135.valid, true);
+        assert.equal(app.kgToDisplayForUnit(lb135.value, "lb"), 135);
+
+        const reps10 = app.parseNumericDraftInput("10", "reps", "kg");
+        assert.deepEqual(reps10, { valid: true, isEmpty: false, value: 10 });
+
+        // Reject negative, alphabetical, and decimal reps
+        assert.equal(app.parseNumericDraftInput("-5", "weight", "kg").valid, false);
+        assert.equal(app.parseNumericDraftInput("abc", "weight", "kg").valid, false);
+        assert.equal(app.parseNumericDraftInput("12.3.4", "weight", "kg").valid, false);
+        assert.equal(app.parseNumericDraftInput("-2", "reps", "kg").valid, false);
+        assert.equal(app.parseNumericDraftInput("8.5", "reps", "kg").valid, false);
+        assert.equal(app.parseNumericDraftInput("abc", "reps", "kg").valid, false);
+    });
+
+    it("computes exercise metrics safely with round4 precision and blank weightKg draft sets", () => {
+        const kg135 = app.displayToKgForUnit(135, "lb");
+        const metrics = app.computeExerciseMetrics([
+            { weightKg: kg135, reps: 10, completed: true },
+            { weightKg: "", reps: 12, completed: true },
+            { weightKg: 100, reps: 0, completed: true },
+            { weightKg: 100, reps: 8, completed: false }
+        ]);
+        assert.equal(metrics.completedCount, 2);
+        assert.equal(metrics.topWeightKg, kg135);
+        assert.equal(app.kgToDisplayForUnit(metrics.topWeightKg, "lb"), 135);
+        assert.equal(metrics.topWeightBestReps, 10);
+        assert.equal(metrics.totalReps, 22);
+    });
+});
