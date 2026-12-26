@@ -1362,3 +1362,18 @@ body {
 
 /* Phase 2 Batch 2: dark scrollbars */
 * { scrollbar-color: var(--surface-3) var(--bg); scrollbar-width: thin; }
+
+/* Phase 3 UX polish: focus rings, press feedback, 360px guard */
+:where(button, [role="button"], input, select, textarea, a[href]):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+:where(button, [role="button"]):active {
+    transform: scale(0.98);
+}
+@media (max-width: 390px) {
+    .set-row, .exercise-header, .card {
+        min-width: 0;
+        max-width: 100%;
+    }
+}
