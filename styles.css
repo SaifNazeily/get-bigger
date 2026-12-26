@@ -4,6 +4,7 @@
    ========================================================= */
 
 :root {
+    color-scheme: dark;
     --bg: #000000;
     --surface: #111216;
     --surface-2: #191b22;
@@ -251,6 +252,10 @@ body {
 
 .text-yellow {
     color: var(--yellow);
+}
+
+.text-muted {
+    color: var(--text-muted);
 }
 
 .form-row-2 {
@@ -546,7 +551,7 @@ body {
 /* Set Rows (Engineered for 360px+ Galaxy A54 width with 44px tap height) */
 .sets-header {
     display: grid;
-    grid-template-columns: 22px 1fr 56px 44px 32px;
+    grid-template-columns: 20px minmax(0, 1fr) 52px 44px 28px;
     gap: 5px;
     padding: 0 2px 6px;
     font-size: 11px;
@@ -558,7 +563,7 @@ body {
 
 .set-row {
     display: grid;
-    grid-template-columns: 22px 1fr 56px 44px 32px;
+    grid-template-columns: 20px minmax(0, 1fr) 52px 44px 28px;
     gap: 5px;
     align-items: center;
     margin-bottom: 8px;
@@ -580,7 +585,7 @@ body {
 
 .weight-stepper {
     display: grid;
-    grid-template-columns: 36px 1fr 36px;
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
     gap: 3px;
     align-items: center;
 }
@@ -1321,6 +1326,7 @@ body {
 }
 
 .picker-group-header {
+    top: -10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1348,3 +1354,11 @@ body {
     font-weight: 700;
     color: var(--text-muted);
 }
+/* Phase 2 Batch 1: focus-visible, reduced motion & desktop rail centering */
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.nav-btn:focus-visible { outline-offset: -2px; }
+@media (min-width: 700px) { .app-header > *, .bottom-nav { max-width: 680px; margin-left: auto; margin-right: auto; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+
+/* Phase 2 Batch 2: dark scrollbars */
+* { scrollbar-color: var(--surface-3) var(--bg); scrollbar-width: thin; }
