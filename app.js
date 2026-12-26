@@ -2442,11 +2442,13 @@
 
     function buildImportScopeSummary(result) {
         const { data, included, warnings } = result;
+        const preview = summarizeBackupPayload(data);
+        const spanText = preview.dateRange ? `${preview.dateRange.start} to ${preview.dateRange.end}` : "none";
         const isPartial = !included.customExercises || !included.dayTypes || !included.settings;
         const lines = [
             isPartial ? "Partial Backup Import â€” Review Changes" : "Replace Backup Data â€” Review Changes",
             "",
-            `- Workouts: REPLACE ${state.workouts.length} existing with ${data.workouts.length} from backup.`
+            `- Workouts: REPLACE ${state.workouts.length} existing with ${data.workouts.length} from backup (v${preview.version}, span: ${spanText}).`
         ];
 
         if (included.customExercises) {
