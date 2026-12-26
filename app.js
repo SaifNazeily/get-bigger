@@ -17,6 +17,9 @@
 
     const KG_TO_LB = 2.2046226218;
     const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
+    const SUBSTANTIAL_WEIGHT_DROP = 0.10;
+    const SUBSTANTIAL_E1RM_DROP = 0.05;
+    const RATIO_EPS = 1e-9;
     const CSV_HEADERS = [
         "Date",
         "Day Type",
@@ -222,6 +225,7 @@
         selectedProgressExerciseId: "",
         deferredInstallPrompt: null,
         wakeLockSentinel: null,
+        inFlightWakeLockPromise: null,
         timer: {
             intervalId: null,
             endTime: 0,
@@ -253,110 +257,20 @@
         return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
     }
 
-    function round4(n) {
-        return Math.round((Number(n) + Number.EPSILON) * 10000) / 10000;
-    }
-
     function formatNum(n) {
         const val = round2(n);
         if (Number.isInteger(val)) return String(val);
         return String(val);
     }
 
-    function kgToDisplayForUnit(kg, unit = state.settings.unit) {
-        const num = kg === "" || kg == null ? 0 : Number(kg);
-        const safe = Number.isFinite(num) ? num : 0;
-        return unit === "lb" ? round2(safe * KG_TO_LB) : round2(safe);
-    }
-
-    function displayToKgForUnit(val, unit = state.settings.unit) {
-        const num = val === "" || val == null ? 0 : Number(val);
-        const safe = Number.isFinite(num) ? num : 0;
-        return unit === "lb" ? round4(safe / KG_TO_LB) : round4(safe);
-    }
-
     function kgToDisplay(kg) {
-        return kgToDisplayForUnit(kg, state.settings.unit);
+        const num = Number(kg) || 0;
+        return state.settings.unit === "lb" ? round2(num * KG_TO_LB) : round2(num);
     }
 
     function displayToKg(val) {
-        return displayToKgForUnit(val, state.settings.unit);
-    }
-
-    function parseNumericDraftInput(raw, field, unit = state.settings.unit) {
-        const str = typeof raw === "string" ? raw : String(raw == null ? "" : raw);
-        const cleaned = str.replace(/,/g, ".").trim();
-        if (cleaned === "") {
-            return { valid: true, isEmpty: true, value: "" };
-        }
-        if (field === "weight") {
-            if (!/^(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) {
-                return { valid: false, isEmpty: false };
-            }
-            const parsed = Number(cleaned);
-            if (!Number.isFinite(parsed) || parsed < 0) {
-                return { valid: false, isEmpty: false };
-            }
-            return {
-                valid: true,
-                isEmpty: false,
-                displayValue: parsed,
-                value: displayToKgForUnit(parsed, unit)
-            };
-        }
-        if (field === "reps") {
-            if (!/^\d+$/.test(cleaned)) {
-                return { valid: false, isEmpty: false };
-            }
-            const parsed = parseInt(cleaned, 10);
-            if (!Number.isFinite(parsed) || parsed < 0) {
-                return { valid: false, isEmpty: false };
-            }
-            return {
-                valid: true,
-                isEmpty: false,
-                value: parsed
-            };
-        }
-        return { valid: false, isEmpty: false };
-    }
-
-    function hasValidCompletedReps(reps) {
-        if (reps === "" || reps == null || typeof reps === "boolean") return false;
-        const n = Number(reps);
-        return Number.isFinite(n) && Number.isInteger(n) && n > 0;
-    }
-
-    function canCompleteSet(set) {
-        if (!isPlainObject(set)) return false;
-        if (!hasValidCompletedReps(set.reps)) return false;
-        if (set.weightKg === "" || set.weightKg == null) return true;
-        const w = Number(set.weightKg);
-        return Number.isFinite(w) && w >= 0;
-    }
-
-    function inspectDraftSetsBeforeSave(exercises) {
-        let validCompletedCount = 0;
-        let uncheckedCount = 0;
-        let invalidCheckedCount = 0;
-        (exercises || []).forEach((ex) => {
-            ((ex && ex.sets) || []).forEach((s) => {
-                if (!isPlainObject(s)) return;
-                if (!s.completed) {
-                    uncheckedCount++;
-                } else if (canCompleteSet(s)) {
-                    validCompletedCount++;
-                } else {
-                    invalidCheckedCount++;
-                }
-            });
-        });
-        return {
-            validCompletedCount,
-            uncheckedCount,
-            invalidCheckedCount,
-            skippedCount: uncheckedCount + invalidCheckedCount
-        };
+        const num = Number(val) || 0;
+        return state.settings.unit === "lb" ? round2(num / KG_TO_LB) : round2(num);
     }
 
     function formatWeight(kg) {
@@ -364,9 +278,19 @@
     }
 
     function formatSignedWeight(deltaKg) {
-        const disp = kgToDisplay(Math.abs(deltaKg));
-        const sign = deltaKg >= 0 ? "+" : "-";
+        const num = Number(deltaKg) || 0;
+        const disp = kgToDisplay(Math.abs(num));
+        if (disp < 0.005) return `0 ${state.settings.unit}`;
+        const sign = num >= 0 ? "+" : "-";
         return `${sign}${formatNum(disp)} ${state.settings.unit}`;
+    }
+
+    function formatSignedVolume(deltaKg) {
+        const num = Number(deltaKg) || 0;
+        const disp = Math.round(kgToDisplay(Math.abs(num)));
+        if (disp === 0) return `0 ${state.settings.unit}`;
+        const sign = num >= 0 ? "+" : "-";
+        return `${sign}${disp.toLocaleString()} ${state.settings.unit}`;
     }
 
     function formatVolume(volKg) {
@@ -1019,7 +943,7 @@
     /* ==================== STRENGTH MATH & ALERTS ENGINE ==================== */
 
     function computeExerciseMetrics(sets) {
-        const validSets = (sets || []).filter((s) => s && s.completed && canCompleteSet(s));
+        const validSets = (sets || []).filter((s) => s.completed && Number(s.reps) > 0 && Number(s.weightKg) >= 0);
         let topWeightKg = 0;
         let topWeightBestReps = 0;
         let bestE1rmKg = 0;
@@ -1027,7 +951,7 @@
         let totalReps = 0;
 
         validSets.forEach((s) => {
-            const w = s.weightKg === "" || s.weightKg == null ? 0 : (Number(s.weightKg) || 0);
+            const w = Number(s.weightKg) || 0;
             const r = Number(s.reps) || 0;
             volumeKg += w * r;
             totalReps += r;
@@ -1046,10 +970,10 @@
 
         return {
             completedCount: validSets.length,
-            topWeightKg: round4(topWeightKg),
+            topWeightKg: round2(topWeightKg),
             topWeightBestReps,
-            bestE1rmKg: round4(bestE1rmKg),
-            volumeKg: round4(volumeKg),
+            bestE1rmKg: round2(bestE1rmKg),
+            volumeKg: round2(volumeKg),
             totalReps
         };
     }
@@ -1061,41 +985,107 @@
         });
     }
 
+    function computePrTypes(currMetrics, priorEntries) {
+        if (!priorEntries || priorEntries.length === 0 || currMetrics.completedCount === 0) {
+            return [];
+        }
+        const EPS = 0.01;
+        let maxPriorWeight = 0;
+        let maxPriorVolume = 0;
+        let hasPriorBwSession = false;
+        let maxPriorBwBestReps = 0;
+        let maxPriorBwTotalReps = 0;
+        let hasPriorAtOrAboveWeight = false;
+        let maxPriorRepsAtOrAboveWeight = 0;
+
+        priorEntries.forEach((p) => {
+            if (p.topWeightKg > maxPriorWeight) maxPriorWeight = p.topWeightKg;
+            if (p.volumeKg > maxPriorVolume) maxPriorVolume = p.volumeKg;
+            if (p.topWeightKg === 0) {
+                hasPriorBwSession = true;
+                if (p.topWeightBestReps > maxPriorBwBestReps) maxPriorBwBestReps = p.topWeightBestReps;
+                if (p.totalReps > maxPriorBwTotalReps) maxPriorBwTotalReps = p.totalReps;
+            }
+            if (currMetrics.topWeightKg > 0 && p.topWeightKg >= currMetrics.topWeightKg - EPS) {
+                hasPriorAtOrAboveWeight = true;
+                if (p.topWeightBestReps > maxPriorRepsAtOrAboveWeight) {
+                    maxPriorRepsAtOrAboveWeight = p.topWeightBestReps;
+                }
+            }
+        });
+
+        const prTypes = [];
+        if (currMetrics.topWeightKg > 0 && currMetrics.topWeightKg > maxPriorWeight + EPS) {
+            prTypes.push("weight");
+        }
+        if (currMetrics.topWeightKg === 0 && hasPriorBwSession) {
+            if (
+                currMetrics.topWeightBestReps > maxPriorBwBestReps ||
+                currMetrics.totalReps > maxPriorBwTotalReps
+            ) {
+                prTypes.push("reps");
+            }
+        } else if (currMetrics.topWeightKg > 0 && hasPriorAtOrAboveWeight) {
+            if (currMetrics.topWeightBestReps > maxPriorRepsAtOrAboveWeight) {
+                prTypes.push("reps");
+            }
+        }
+        if (currMetrics.volumeKg > 0 && currMetrics.volumeKg > maxPriorVolume + EPS) {
+            prTypes.push("volume");
+        }
+        return prTypes;
+    }
+
     function evaluateAgainstHistory(currMetrics, priorEntries) {
         if (currMetrics.completedCount === 0) {
-            return { status: "pending", statusDetail: "Complete sets to evaluate", isPR: false };
+            return { status: "pending", statusDetail: "Complete sets to evaluate", isPR: false, prTypes: [] };
         }
 
         if (!priorEntries || priorEntries.length === 0) {
-            return { status: "baseline", statusDetail: "First logged session", isPR: false };
+            return { status: "baseline", statusDetail: "First logged session", isPR: false, prTypes: [] };
         }
 
         const prev = priorEntries[priorEntries.length - 1];
         const EPS = 0.01;
 
-        let maxPriorWeight = 0;
-        let maxPriorE1rm = 0;
-        priorEntries.forEach((p) => {
-            if (p.topWeightKg > maxPriorWeight) maxPriorWeight = p.topWeightKg;
-            if (p.bestE1rmKg > maxPriorE1rm) maxPriorE1rm = p.bestE1rmKg;
-        });
+        const weightDropPct = prev.topWeightKg > 0 ? (prev.topWeightKg - currMetrics.topWeightKg) / prev.topWeightKg : 0;
+        const e1rmDropPct = prev.bestE1rmKg > 0 ? (prev.bestE1rmKg - currMetrics.bestE1rmKg) / prev.bestE1rmKg : 0;
+        const substantialWeightDrop = weightDropPct >= SUBSTANTIAL_WEIGHT_DROP - RATIO_EPS;
+        const substantialE1rmDrop = e1rmDropPct >= SUBSTANTIAL_E1RM_DROP - RATIO_EPS;
 
-        const isPR =
-            (currMetrics.topWeightKg > maxPriorWeight + EPS) ||
-            (currMetrics.bestE1rmKg > maxPriorE1rm + EPS);
+        if (substantialWeightDrop || substantialE1rmDrop) {
+            const reasons = [];
+            if (substantialWeightDrop) {
+                reasons.push(`${formatSignedWeight(currMetrics.topWeightKg - prev.topWeightKg)} top weight (-${Math.round(weightDropPct * 100)}%)`);
+            }
+            if (substantialE1rmDrop) {
+                reasons.push(`${formatSignedWeight(currMetrics.bestE1rmKg - prev.bestE1rmKg)} Est. 1RM (-${Math.round(e1rmDropPct * 100)}%)`);
+            }
+            const volDelta = currMetrics.volumeKg - prev.volumeKg;
+            const volNote = volDelta > EPS ? ` (volume ${formatSignedVolume(volDelta)} did not offset drop)` : "";
+            return {
+                status: "dropped",
+                statusDetail: `${reasons.join(" & ")} vs last${volNote}`,
+                isPR: false,
+                prTypes: []
+            };
+        }
 
         const beatWeight = currMetrics.topWeightKg > prev.topWeightKg + EPS;
         const sameWeightMoreReps =
             Math.abs(currMetrics.topWeightKg - prev.topWeightKg) <= EPS &&
             currMetrics.topWeightBestReps > prev.topWeightBestReps;
-        const beatVolume = currMetrics.volumeKg > prev.volumeKg + EPS;
         const beatE1rm = currMetrics.bestE1rmKg > prev.bestE1rmKg + EPS;
         const bodyweightMoreReps =
             currMetrics.topWeightKg === 0 &&
             prev.topWeightKg === 0 &&
-            currMetrics.totalReps > prev.totalReps;
+            (currMetrics.topWeightBestReps > prev.topWeightBestReps || currMetrics.totalReps > prev.totalReps);
+        const beatVolume =
+            currMetrics.volumeKg > prev.volumeKg + EPS &&
+            currMetrics.topWeightKg >= prev.topWeightKg - EPS &&
+            currMetrics.bestE1rmKg >= prev.bestE1rmKg - EPS;
 
-        if (beatWeight || sameWeightMoreReps || beatVolume || beatE1rm || bodyweightMoreReps) {
+        if (beatWeight || sameWeightMoreReps || beatE1rm || bodyweightMoreReps || beatVolume) {
             let detail = "";
             if (beatWeight) {
                 detail = `${formatSignedWeight(currMetrics.topWeightKg - prev.topWeightKg)} top weight vs last`;
@@ -1103,12 +1093,13 @@
                 detail = `+${currMetrics.topWeightBestReps - prev.topWeightBestReps} reps at ${formatWeight(currMetrics.topWeightKg)}`;
             } else if (beatE1rm) {
                 detail = `${formatSignedWeight(currMetrics.bestE1rmKg - prev.bestE1rmKg)} Est. 1RM vs last`;
-            } else if (beatVolume) {
-                detail = `${formatSignedWeight(currMetrics.volumeKg - prev.volumeKg)} volume vs last`;
-            } else {
+            } else if (bodyweightMoreReps) {
                 detail = `+${currMetrics.totalReps - prev.totalReps} total reps vs last`;
+            } else {
+                detail = `${formatSignedVolume(currMetrics.volumeKg - prev.volumeKg)} volume vs last`;
             }
-            return { status: "improved", statusDetail: detail, isPR };
+            const prTypes = computePrTypes(currMetrics, priorEntries);
+            return { status: "improved", statusDetail: detail, isPR: prTypes.length > 0, prTypes };
         }
 
         const exactMatch =
@@ -1130,13 +1121,15 @@
                 return {
                     status: "plateau",
                     statusDetail: `Plateau: stuck ${stuckStreak} sessions at ${formatWeight(currMetrics.topWeightKg)} × ${currMetrics.topWeightBestReps}`,
-                    isPR: false
+                    isPR: false,
+                    prTypes: []
                 };
             }
             return {
                 status: "matched",
                 statusDetail: `Matched last session (${formatWeight(prev.topWeightKg)} × ${prev.topWeightBestReps})`,
-                isPR: false
+                isPR: false,
+                prTypes: []
             };
         }
 
@@ -1146,7 +1139,7 @@
         } else if (currMetrics.topWeightBestReps < prev.topWeightBestReps) {
             dropDetail = `${currMetrics.topWeightBestReps - prev.topWeightBestReps} reps at ${formatWeight(currMetrics.topWeightKg)} vs last`;
         } else if (currMetrics.volumeKg < prev.volumeKg - EPS) {
-            dropDetail = `${formatSignedWeight(currMetrics.volumeKg - prev.volumeKg)} volume vs last`;
+            dropDetail = `${formatSignedVolume(currMetrics.volumeKg - prev.volumeKg)} volume vs last`;
         } else {
             dropDetail = `${currMetrics.totalReps - prev.totalReps} total reps vs last`;
         }
@@ -1154,7 +1147,8 @@
         return {
             status: "dropped",
             statusDetail: dropDetail,
-            isPR: false
+            isPR: false,
+            prTypes: []
         };
     }
 
@@ -1186,6 +1180,7 @@
                 ex.status = evalResult.status;
                 ex.statusDetail = evalResult.statusDetail;
                 ex.isPR = evalResult.isPR;
+                ex.prTypes = evalResult.prTypes || [];
 
                 workoutTotalVol += metrics.volumeKg;
 
@@ -1204,7 +1199,7 @@
                 }
             });
 
-            workout.totalVolumeKg = round4(workoutTotalVol);
+            workout.totalVolumeKg = round2(workoutTotalVol);
         });
 
         return ordered.reverse();
@@ -1216,10 +1211,19 @@
 
     function getPriorEntriesForDraft(exerciseId) {
         const ordered = sortWorkoutsChronologically(state.workouts);
+        const editingWorkout = state.draft.editingWorkoutId
+            ? state.workouts.find((item) => item.id === state.draft.editingWorkoutId)
+            : null;
+        const editingCreatedAt = editingWorkout && typeof editingWorkout.createdAt === "number"
+            ? editingWorkout.createdAt
+            : null;
         const list = [];
         for (const w of ordered) {
             if (state.draft.editingWorkoutId && w.id === state.draft.editingWorkoutId) continue;
             if (w.date > state.draft.date) continue;
+            if (editingCreatedAt !== null && w.date === state.draft.date && (w.createdAt || 0) >= editingCreatedAt) {
+                continue;
+            }
             const found = (w.exercises || []).find((e) => e.exerciseId === exerciseId);
             if (found) {
                 const metrics = computeExerciseMetrics(found.sets);
@@ -1244,67 +1248,117 @@
 
     /* ==================== WAKE LOCK & REST TIMER ==================== */
 
-    async function setWakeLock(enable) {
-        const pillBtn = document.getElementById("wakeLockBtn");
-        const pillLabel = document.getElementById("wakeLockLabel");
-        const settingsToggle = document.getElementById("wakeLockSettingsToggle");
+    function isWakeLockActive(sentinel = state.wakeLockSentinel) {
+        return Boolean(sentinel && sentinel.released !== true);
+    }
 
-        const prevKeepScreenOn = state.settings.keepScreenOn;
-        if (!("wakeLock" in navigator)) {
-            state.settings.keepScreenOn = false;
-            pillBtn.classList.remove("active");
-            pillBtn.setAttribute("aria-pressed", "false");
-            settingsToggle.checked = false;
-            if (enable) showToast("Wake Lock requires HTTPS on Chrome/Samsung Internet.");
-        } else if (enable) {
+    function syncWakeLockUI(active = isWakeLockActive()) {
+        const pillBtn = typeof document !== "undefined" ? document.getElementById("wakeLockBtn") : null;
+        const pillLabel = typeof document !== "undefined" ? document.getElementById("wakeLockLabel") : null;
+        const settingsToggle = typeof document !== "undefined" ? document.getElementById("wakeLockSettingsToggle") : null;
+
+        if (pillBtn) {
+            pillBtn.classList.toggle("active", active);
+            pillBtn.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+        if (pillLabel) {
+            pillLabel.textContent = active ? "Awake ON" : "Awake";
+        }
+        if (settingsToggle) {
+            settingsToggle.checked = Boolean(state.settings.keepScreenOn);
+        }
+    }
+
+    async function acquireWakeLock(opts = {}) {
+        const silent = Boolean(opts.silent);
+        if (typeof navigator === "undefined" || !("wakeLock" in navigator)) {
+            syncWakeLockUI(false);
+            if (!silent) showToast("Wake Lock requires HTTPS on Chrome/Samsung Internet.");
+            return false;
+        }
+        if (isWakeLockActive()) {
+            syncWakeLockUI(true);
+            return true;
+        }
+        if (state.inFlightWakeLockPromise) {
+            return state.inFlightWakeLockPromise;
+        }
+
+        state.inFlightWakeLockPromise = (async () => {
             try {
-                state.wakeLockSentinel = await navigator.wakeLock.request("screen");
-                state.settings.keepScreenOn = true;
-                pillBtn.classList.add("active");
-                pillBtn.setAttribute("aria-pressed", "true");
-                pillLabel.textContent = "Awake ON";
-                settingsToggle.checked = true;
+                const sentinel = await navigator.wakeLock.request("screen");
+                state.wakeLockSentinel = sentinel;
+                syncWakeLockUI(true);
 
-                state.wakeLockSentinel.addEventListener("release", () => {
-                    if (!state.settings.keepScreenOn) {
-                        pillBtn.classList.remove("active");
-                        pillBtn.setAttribute("aria-pressed", "false");
-                        pillLabel.textContent = "Awake";
+                sentinel.addEventListener("release", (event) => {
+                    if (event && event.target && event.target !== state.wakeLockSentinel) return;
+                    if (state.wakeLockSentinel === sentinel) {
+                        state.wakeLockSentinel = null;
+                    }
+                    syncWakeLockUI(false);
+                    if (typeof document !== "undefined" && document.visibilityState === "visible" && state.settings.keepScreenOn) {
+                        showToast("Screen Wake Lock paused by device — will retry when you return.");
                     }
                 });
+                return true;
             } catch (_) {
-                state.settings.keepScreenOn = false;
-                pillBtn.classList.remove("active");
-                pillBtn.setAttribute("aria-pressed", "false");
-                pillLabel.textContent = "Awake";
-                settingsToggle.checked = false;
-                showToast("Could not enable Wake Lock (needs HTTPS & active screen).");
+                state.wakeLockSentinel = null;
+                syncWakeLockUI(false);
+                if (!silent) {
+                    showToast("Could not enable Wake Lock (needs HTTPS & active screen).");
+                }
+                return false;
+            } finally {
+                state.inFlightWakeLockPromise = null;
             }
-        } else {
+        })();
+
+        return state.inFlightWakeLockPromise;
+    }
+
+    async function setWakeLock(enable, opts = {}) {
+        const persistPreference = opts.persistPreference !== false;
+        const silent = Boolean(opts.silent);
+        const prevKeepScreenOn = state.settings.keepScreenOn;
+
+        if (!enable) {
             state.settings.keepScreenOn = false;
             if (state.wakeLockSentinel) {
-                try {
-                    await state.wakeLockSentinel.release();
-                } catch (_) { }
+                const current = state.wakeLockSentinel;
                 state.wakeLockSentinel = null;
+                try {
+                    await current.release();
+                } catch (_) { }
             }
-            pillBtn.classList.remove("active");
-            pillBtn.setAttribute("aria-pressed", "false");
-            pillLabel.textContent = "Awake";
-            settingsToggle.checked = false;
+            syncWakeLockUI(false);
+            if (persistPreference) {
+                const saveRes = saveSettings(state.settings);
+                if (!saveRes.ok) {
+                    state.settings.keepScreenOn = prevKeepScreenOn;
+                    syncWakeLockUI(isWakeLockActive());
+                    showToast(formatStorageError(saveRes, "save Wake Lock preference"));
+                }
+            }
+            return;
         }
-        const saveRes = saveSettings(state.settings);
-        if (!saveRes.ok) {
-            state.settings.keepScreenOn = prevKeepScreenOn;
-            settingsToggle.checked = prevKeepScreenOn;
-            showToast(formatStorageError(saveRes, "save Wake Lock preference"));
+
+        state.settings.keepScreenOn = true;
+        if (persistPreference) {
+            const saveRes = saveSettings(state.settings);
+            if (!saveRes.ok) {
+                state.settings.keepScreenOn = prevKeepScreenOn;
+                syncWakeLockUI(isWakeLockActive());
+                showToast(formatStorageError(saveRes, "save Wake Lock preference"));
+                return;
+            }
         }
+        await acquireWakeLock({ silent });
     }
 
     if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible" && state.settings.keepScreenOn) {
-                setWakeLock(true);
+            if (document.visibilityState === "visible" && state.settings.keepScreenOn && !isWakeLockActive()) {
+                acquireWakeLock({ silent: true });
             }
         });
     }
@@ -1440,7 +1494,11 @@
             html += `<span class="badge badge-blue">Baseline · First Session</span>`;
         }
         if (isPR) {
-            html += `<span class="badge badge-green">★ PR</span>`;
+            const labels = { weight: "★ Weight PR", reps: "★ Rep PR", volume: "★ Volume PR" };
+            const types = Array.isArray(arguments[3]) && arguments[3].length > 0 ? arguments[3] : ["PR"];
+            types.forEach((t) => {
+                html += `<span class="badge badge-green">${escapeHtml(labels[t] || `★ ${t}`)}</span>`;
+            });
         }
         return html;
     }
@@ -1529,7 +1587,7 @@
               <button type="button" class="btn-mini btn-mini-danger" data-action="remove-exercise" data-ex-idx="${exIdx}">Remove</button>
             </div>
 
-            <div class="ex-badges">${renderStatusBadgeHtml(evalRes.status, evalRes.statusDetail, evalRes.isPR)}</div>
+            <div class="ex-badges">${renderStatusBadgeHtml(evalRes.status, evalRes.statusDetail, evalRes.isPR, evalRes.prTypes)}</div>
 
             ${lastBarHtml}
 
@@ -1734,7 +1792,7 @@
         if (!exDef) return;
 
         const last = getMostRecentLoggedExercise(exerciseId);
-        const defaultWeightKg = last ? last.topWeightKg : 20;
+        const defaultWeightKg = last ? last.topWeightKg : (exDef.equipment === "Bodyweight" ? 0 : 20);
         const defaultReps = last ? last.topWeightBestReps : 8;
 
         state.draft.exercises.push({
@@ -1770,32 +1828,6 @@
             return;
         }
 
-        const setAudit = inspectDraftSetsBeforeSave(state.draft.exercises);
-        if (setAudit.validCompletedCount === 0) {
-            showToast("Check off (✓) at least one completed set with at least 1 rep before saving.");
-            return;
-        }
-
-        if (setAudit.skippedCount > 0) {
-            const parts = [];
-            if (setAudit.uncheckedCount > 0) {
-                parts.push(`${setAudit.uncheckedCount} unchecked set${setAudit.uncheckedCount === 1 ? "" : "s"}`);
-            }
-            if (setAudit.invalidCheckedCount > 0) {
-                parts.push(`${setAudit.invalidCheckedCount} checked set${setAudit.invalidCheckedCount === 1 ? "" : "s"} with 0/empty reps`);
-            }
-            const warnMsg =
-                `${parts.join(" and ")} will be skipped and NOT saved.
-
-` +
-                `Continue saving ${setAudit.validCompletedCount} completed set${setAudit.validCompletedCount === 1 ? "" : "s"}?
-` +
-                `(Press Cancel to go back and check off or update your sets.)`;
-            if (!confirm(warnMsg)) {
-                return;
-            }
-        }
-
         const cleanedExercises = state.draft.exercises
             .map((ex) => ({
                 exerciseId: ex.exerciseId,
@@ -1804,9 +1836,9 @@
                 muscle: ex.muscle,
                 equipment: ex.equipment,
                 sets: ex.sets
-                    .filter((s) => s.completed && canCompleteSet(s))
+                    .filter((s) => s.completed && Number(s.reps) > 0)
                     .map((s) => ({
-                        weightKg: round4(s.weightKg === "" || s.weightKg == null ? 0 : (Number(s.weightKg) || 0)),
+                        weightKg: round2(Number(s.weightKg) || 0),
                         reps: Math.max(1, Math.round(Number(s.reps) || 0)),
                         completed: true
                     }))
@@ -1926,7 +1958,7 @@
                         if (e.status === "improved") miniBadge = `<span class="badge badge-green">↑</span>`;
                         else if (e.status === "matched") miniBadge = `<span class="badge badge-yellow">=</span>`;
                         else if (e.status === "dropped" || e.status === "plateau") miniBadge = `<span class="badge badge-red">↓</span>`;
-                        if (e.isPR) miniBadge += ` <span class="badge badge-green">PR</span>`;
+                        if (e.isPR) { const compactMap = { weight: "W PR", reps: "R PR", volume: "V PR" }; const types = Array.isArray(e.prTypes) && e.prTypes.length > 0 ? e.prTypes : ["PR"]; types.forEach((t) => { miniBadge += ` <span class="badge badge-green">${escapeHtml(compactMap[t] || t)}</span>`; }); }
 
                         return `
               <div class="history-ex-item">
@@ -2328,7 +2360,7 @@
 
         if (state.deferredInstallPrompt) {
             btn.classList.remove("hidden");
-            statusText.textContent = "Ready to install on your Galaxy A54 home screen in one tap.";
+            statusText.textContent = "Ready to install on your phone's home screen in one tap.";
         } else {
             btn.classList.add("hidden");
             statusText.textContent = "To install: tap Chrome's menu (⋮) → Install app, or tap the + icon in Samsung Internet's address bar.";
@@ -2725,25 +2757,15 @@
                 const set = ex.sets[setIdx];
                 if (!set) return;
                 const deltaDir = Number(btn.dataset.delta);
-                const baseWeightKg = set.weightKg === "" || set.weightKg == null ? 0 : (Number(set.weightKg) || 0);
-                const currentDisplay = kgToDisplay(baseWeightKg);
+                const currentDisplay = kgToDisplay(Number(set.weightKg) || 0);
                 const nextDisplay = Math.max(0, round2(currentDisplay + deltaDir * getStepSizeDisplay()));
                 set.weightKg = displayToKg(nextDisplay);
                 triggerHaptic(12);
             } else if (action === "toggle-set") {
                 const set = ex.sets[setIdx];
                 if (!set) return;
-                if (!set.completed) {
-                    if (!canCompleteSet(set)) {
-                        set.completed = false;
-                        showToast("Enter at least 1 rep before checking off this set.");
-                        return;
-                    }
-                    set.completed = true;
-                    triggerHaptic(28);
-                } else {
-                    set.completed = false;
-                }
+                set.completed = !set.completed;
+                if (set.completed) triggerHaptic(28);
             } else if (action === "delete-set") {
                 ex.sets.splice(setIdx, 1);
             } else if (action === "add-set") {
@@ -2787,34 +2809,16 @@
             const set = state.draft.exercises[exIdx]?.sets[setIdx];
             if (!set) return;
 
-            const parsed = parseNumericDraftInput(input.value, field, state.settings.unit);
-            if (!parsed.valid) {
-                updateLiveSummaryStrip();
-                return;
-            }
-
-            let autoUnchecked = false;
+            const cleaned = input.value.replace(",", ".").trim();
             if (field === "weight") {
-                set.weightKg = parsed.value;
+                const parsed = parseFloat(cleaned);
+                set.weightKg = Number.isFinite(parsed) && parsed >= 0 ? displayToKg(parsed) : 0;
             } else if (field === "reps") {
-                set.reps = parsed.value;
-                if (set.completed && !canCompleteSet(set)) {
-                    set.completed = false;
-                    autoUnchecked = true;
-                    const row = input.closest(".set-row");
-                    if (row) {
-                        row.classList.remove("completed");
-                        const checkBtn = row.querySelector(".check-set-btn");
-                        if (checkBtn) checkBtn.classList.remove("checked");
-                    }
-                }
+                const parsed = parseInt(cleaned, 10);
+                set.reps = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
             }
-
             const draftRes = saveDraft();
             if (!draftRes.ok) notifyDraftSaveFailure(draftRes);
-            if (autoUnchecked) {
-                showToast("Set unchecked because reps were cleared or set to 0.");
-            }
             updateLiveSummaryStrip();
         });
 
@@ -3007,7 +3011,8 @@
             const input = document.getElementById("newDayTypeInput");
             const val = input.value.trim();
             if (!val) return;
-            if (state.dayTypes.includes(val)) {
+            const lowerVal = val.toLowerCase();
+            if (state.dayTypes.some((dt) => dt.toLowerCase() === lowerVal)) {
                 showToast("That day type already exists.");
                 return;
             }
@@ -3035,6 +3040,11 @@
                 const nextName = prompt("Rename workout day type:", oldName);
                 if (!nextName || !nextName.trim()) return;
                 const clean = nextName.trim();
+                const cleanLower = clean.toLowerCase();
+                if (state.dayTypes.some((dt, i) => i !== idx && dt.toLowerCase() === cleanLower)) {
+                    showToast("Another day type with that name already exists.");
+                    return;
+                }
                 const nextDayTypes = state.dayTypes.map((dt, i) => (i === idx ? clean : dt));
                 const nextWorkouts = state.workouts.map((w) => (w.dayType === oldName ? { ...w, dayType: clean } : w));
                 const draftAffected = state.draft.dayType === oldName;
@@ -3081,7 +3091,7 @@
                     showToast("Keep at least one workout day type.");
                     return;
                 }
-                if (!confirm(`Remove "${oldName}" from your split list?`)) return;
+                const affectedCount = state.workouts.filter((w) => w.dayType === oldName).length; const warnText = affectedCount > 0 ? `Remove "${oldName}" from your split list? ${affectedCount} saved workout${affectedCount === 1 ? "" : "s"} will keep their label and will NOT be deleted.` : `Remove "${oldName}" from your split list?`; if (!confirm(warnText)) return;
                 const nextDayTypes = state.dayTypes.filter((_, i) => i !== idx);
                 const draftAffected = state.draft.dayType === oldName;
                 const nextDraft = draftAffected ? { ...state.draft, dayType: nextDayTypes[0] } : state.draft;
@@ -3194,6 +3204,10 @@
         renderLogView();
         updateTimerUI();
         updateStorageReadout();
+        syncWakeLockUI(false);
+        if (state.settings.keepScreenOn) {
+            acquireWakeLock({ silent: true });
+        }
         updateInstallUI();
         registerServiceWorker();
     }
@@ -3216,18 +3230,12 @@
             safeRemoveStorageItem,
             commitStorageUpdates,
             validateAndNormalizeBackup,
-            sanitizeCsvCell,
-            KG_TO_LB,
-            round2,
-            round4,
-            formatNum,
-            kgToDisplayForUnit,
-            displayToKgForUnit,
-            parseNumericDraftInput,
-            hasValidCompletedReps,
-            canCompleteSet,
-            inspectDraftSetsBeforeSave,
-            computeExerciseMetrics
-        };
+            sanitizeCsvCell
+,
+            formatSignedWeight,
+            formatSignedVolume,
+            computePrTypes,
+            evaluateAgainstHistory,
+            isWakeLockActive        };
     }
 })();
