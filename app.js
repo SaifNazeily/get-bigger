@@ -16,6 +16,22 @@
     };
 
     const KG_TO_LB = 2.2046226218;
+    const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
+    const CSV_HEADERS = [
+        "Date",
+        "Day Type",
+        "Exercise",
+        "Split",
+        "Muscle",
+        "Set #",
+        "Weight (kg)",
+        "Reps",
+        "Est 1RM (kg)",
+        "Status",
+        "Notes"
+    ];
+
+    let draftSaveErrorActive = false;
 
     const DEFAULT_DAY_TYPES = [
         "Upper A",
@@ -311,25 +327,510 @@
         }, 2600);
     }
 
-    /* ==================== PERSISTENCE ==================== */
+    /* ==================== PERSISTENCE & VALIDATION ==================== */
+    function isPlainObject(val) {
+        return val !== null && typeof val === "object" && !Array.isArray(val);
+    }
+
+    function isValidISODate(str) {
+        if (typeof str !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+        const [y, m, d] = str.split("-").map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        return (
+            dt.getUTCFullYear() === y &&
+            dt.getUTCMonth() === m - 1 &&
+            dt.getUTCDate() === d
+        );
+    }
+
+    function sanitizeSettings(raw) {
+        const src = isPlainObject(raw) ? raw : {};
+        return {
+            unit: src.unit === "lb" ? "lb" : "kg",
+            haptics: typeof src.haptics === "boolean" ? src.haptics : true,
+            keepScreenOn: typeof src.keepScreenOn === "boolean" ? src.keepScreenOn : false
+        };
+    }
+
+    function isQuotaError(err) {
+        if (!err) return false;
+        return (
+            err.name === "QuotaExceededError" ||
+            err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+            err.code === 22 ||
+            err.code === 1014
+        );
+    }
+
+    function formatStorageError(res, actionLabel) {
+        if (res && res.isQuota) {
+            return `Storage is full — could not ${actionLabel}. Export a JSON backup now.`;
+        }
+        return `Storage is blocked or unavailable — could not ${actionLabel}. Export a JSON backup to protect your data.`;
+    }
+
+    function safeSetStorageItem(key, value, storage = (typeof localStorage !== "undefined" ? localStorage : null)) {
+        if (!storage) {
+            return { ok: false, isQuota: false, error: "Local storage is unavailable." };
+        }
+        try {
+            storage.setItem(key, value);
+            return { ok: true, isQuota: false, error: null };
+        } catch (err) {
+            return {
+                ok: false,
+                isQuota: isQuotaError(err),
+                error: (err && err.message) || String(err || "Storage write failed.")
+            };
+        }
+    }
+
+    function safeRemoveStorageItem(key, storage = (typeof localStorage !== "undefined" ? localStorage : null)) {
+        if (!storage) {
+            return { ok: false, error: "Local storage is unavailable." };
+        }
+        try {
+            storage.removeItem(key);
+            return { ok: true, error: null };
+        } catch (err) {
+            return { ok: false, error: (err && err.message) || String(err || "Storage removal failed.") };
+        }
+    }
+
+    function commitStorageUpdates(entries, storage = (typeof localStorage !== "undefined" ? localStorage : null)) {
+        if (!storage) {
+            return {
+                ok: false,
+                restoredAll: true,
+                partialFailure: false,
+                failedKey: entries[0] ? entries[0].key : null,
+                failedRestoreKeys: [],
+                isQuota: false,
+                error: "Local storage is unavailable."
+            };
+        }
+
+        const snapshots = [];
+        for (const entry of entries) {
+            try {
+                const prevValue = storage.getItem(entry.key);
+                snapshots.push({ key: entry.key, hadValue: prevValue !== null, prevValue });
+            } catch (err) {
+                return {
+                    ok: false,
+                    restoredAll: true,
+                    partialFailure: false,
+                    failedKey: entry.key,
+                    failedRestoreKeys: [],
+                    isQuota: false,
+                    error: (err && err.message) || "Could not read existing storage before updating."
+                };
+            }
+        }
+
+        const writtenSnapshots = [];
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            const res = safeSetStorageItem(entry.key, entry.value, storage);
+            if (!res.ok) {
+                const failedRestoreKeys = [];
+                for (let j = writtenSnapshots.length - 1; j >= 0; j--) {
+                    const snap = writtenSnapshots[j];
+                    const restoreRes = snap.hadValue
+                        ? safeSetStorageItem(snap.key, snap.prevValue, storage)
+                        : safeRemoveStorageItem(snap.key, storage);
+                    if (!restoreRes.ok) {
+                        failedRestoreKeys.push(snap.key);
+                    }
+                }
+                return {
+                    ok: false,
+                    restoredAll: failedRestoreKeys.length === 0,
+                    partialFailure: failedRestoreKeys.length > 0,
+                    failedKey: entry.key,
+                    failedRestoreKeys,
+                    isQuota: res.isQuota,
+                    error: res.error
+                };
+            }
+            writtenSnapshots.push(snapshots[i]);
+        }
+
+        return {
+            ok: true,
+            restoredAll: true,
+            partialFailure: false,
+            failedKey: null,
+            failedRestoreKeys: [],
+            isQuota: false,
+            error: null
+        };
+    }
+
+    function reportPartialStorageFailure(actionLabel, result, extraAdvice = "") {
+        const failedList = (result.failedRestoreKeys || []).join(", ") || "unknown keys";
+        const msg =
+            `WARNING: ${actionLabel} failed AND restoring previous browser storage also failed.\n\n` +
+            `Affected storage key(s) may be partially updated: ${failedList}\n` +
+            `Failed write key: ${result.failedKey || "unknown"}\n\n` +
+            `Recovery instructions:\n` +
+            `1. Do NOT clear site data or uninstall the app.\n` +
+            `2. Export a JSON backup immediately to capture your current session data.\n` +
+            `3. Keep your previous backup / pre-import safety backup file to compare or restore.` +
+            (extraAdvice ? `\n\n${extraAdvice}` : "");
+        if (typeof alert === "function") {
+            alert(msg);
+        }
+        showToast("CRITICAL: Storage may be partially updated. Export a JSON backup now.");
+    }
+
+    function serializeForStorage(value) {
+        try {
+            return { ok: true, json: JSON.stringify(value) };
+        } catch (err) {
+            return { ok: false, error: (err && err.message) || "Could not serialize data." };
+        }
+    }
+
+    function notifyDraftSaveFailure(res) {
+        if (!draftSaveErrorActive) {
+            draftSaveErrorActive = true;
+            showToast(formatStorageError(res, "save draft changes (kept in memory only)"));
+        }
+    }
+
+    function validateAndNormalizeBackup(raw) {
+        if (!isPlainObject(raw)) {
+            return { ok: false, error: "Backup file must be a JSON object." };
+        }
+
+        if (raw.app !== undefined && raw.app !== null && typeof raw.app !== "string") {
+            return { ok: false, error: "Invalid backup metadata field: app." };
+        }
+        if (raw.exportedAt !== undefined && raw.exportedAt !== null && typeof raw.exportedAt !== "string") {
+            return { ok: false, error: "Invalid backup metadata field: exportedAt." };
+        }
+        if (raw.version !== undefined && raw.version !== null) {
+            if (typeof raw.version !== "number" || !Number.isInteger(raw.version) || raw.version < 1 || raw.version > 2) {
+                return { ok: false, error: `Unsupported backup version: ${String(raw.version)}.` };
+            }
+        }
+
+        if (!Array.isArray(raw.workouts)) {
+            return { ok: false, error: "Invalid backup: missing workouts array." };
+        }
+
+        const warnings = [];
+        const seenWorkoutIds = new Set();
+        const normalizedWorkouts = [];
+        let fallbackIdCount = 0;
+        let fallbackCreatedAtCount = 0;
+
+        for (let wi = 0; wi < raw.workouts.length; wi++) {
+            const w = raw.workouts[wi];
+            if (!isPlainObject(w)) {
+                return { ok: false, error: `Invalid workout at index ${wi}: expected an object.` };
+            }
+            if (!isValidISODate(w.date)) {
+                return { ok: false, error: `Invalid workout date at index ${wi}. Expected YYYY-MM-DD.` };
+            }
+            if (typeof w.dayType !== "string" || !w.dayType.trim() || w.dayType.trim().length > 80) {
+                return { ok: false, error: `Invalid workout dayType at index ${wi}.` };
+            }
+            if (w.notes !== undefined && w.notes !== null && typeof w.notes !== "string") {
+                return { ok: false, error: `Invalid workout notes at index ${wi}.` };
+            }
+
+            let createdAt;
+            if (w.createdAt === undefined || w.createdAt === null) {
+                const parsedDate = Date.parse(`${w.date}T00:00:00Z`);
+                createdAt = (Number.isFinite(parsedDate) ? parsedDate : 0) + wi;
+                fallbackCreatedAtCount++;
+            } else if (typeof w.createdAt === "number" && Number.isFinite(w.createdAt) && w.createdAt >= 0) {
+                createdAt = w.createdAt;
+            } else {
+                return { ok: false, error: `Invalid workout createdAt at index ${wi}.` };
+            }
+
+            let workoutId;
+            if (w.id === undefined || w.id === null) {
+                workoutId = `w_imp_${w.date}_${createdAt}_${wi}`;
+                fallbackIdCount++;
+            } else if (typeof w.id === "string" && w.id.trim()) {
+                workoutId = w.id.trim();
+            } else {
+                return { ok: false, error: `Invalid workout id at index ${wi}.` };
+            }
+
+            if (seenWorkoutIds.has(workoutId)) {
+                return { ok: false, error: `Duplicate workout ID found in backup: "${workoutId}".` };
+            }
+            seenWorkoutIds.add(workoutId);
+
+            if (!Array.isArray(w.exercises)) {
+                return { ok: false, error: `Invalid workout exercises at index ${wi}: expected an array.` };
+            }
+
+            const normalizedExercises = [];
+            for (let ei = 0; ei < w.exercises.length; ei++) {
+                const ex = w.exercises[ei];
+                if (!isPlainObject(ex)) {
+                    return { ok: false, error: `Invalid exercise at workout ${wi}, index ${ei}.` };
+                }
+                if (typeof ex.exerciseId !== "string" || !ex.exerciseId.trim() || ex.exerciseId.trim().length > 120) {
+                    return { ok: false, error: `Invalid exerciseId at workout ${wi}, exercise ${ei}.` };
+                }
+                if (typeof ex.name !== "string" || !ex.name.trim() || ex.name.trim().length > 120) {
+                    return { ok: false, error: `Invalid exercise name at workout ${wi}, exercise ${ei}.` };
+                }
+
+                let split = "";
+                if (ex.split !== undefined && ex.split !== null) {
+                    if (typeof ex.split !== "string" || ex.split.trim().length > 60) {
+                        return { ok: false, error: `Invalid exercise split at workout ${wi}, exercise ${ei}.` };
+                    }
+                    split = ex.split.trim();
+                }
+
+                let muscle = "";
+                if (ex.muscle !== undefined && ex.muscle !== null) {
+                    if (typeof ex.muscle !== "string" || ex.muscle.trim().length > 60) {
+                        return { ok: false, error: `Invalid exercise muscle at workout ${wi}, exercise ${ei}.` };
+                    }
+                    muscle = ex.muscle.trim();
+                }
+
+                let equipment = "";
+                if (ex.equipment !== undefined && ex.equipment !== null) {
+                    if (typeof ex.equipment !== "string" || ex.equipment.trim().length > 60) {
+                        return { ok: false, error: `Invalid exercise equipment at workout ${wi}, exercise ${ei}.` };
+                    }
+                    equipment = ex.equipment.trim();
+                }
+
+                if (!Array.isArray(ex.sets)) {
+                    return { ok: false, error: `Invalid sets array at workout ${wi}, exercise ${ei}.` };
+                }
+
+                const normalizedSets = [];
+                for (let si = 0; si < ex.sets.length; si++) {
+                    const s = ex.sets[si];
+                    if (!isPlainObject(s)) {
+                        return { ok: false, error: `Invalid set at workout ${wi}, exercise ${ei}, set ${si}.` };
+                    }
+                    if (typeof s.weightKg !== "number" || !Number.isFinite(s.weightKg) || s.weightKg < 0) {
+                        return { ok: false, error: `Invalid set weightKg at workout ${wi}, exercise ${ei}, set ${si}.` };
+                    }
+                    if (typeof s.reps !== "number" || !Number.isInteger(s.reps) || s.reps < 0) {
+                        return { ok: false, error: `Invalid set reps at workout ${wi}, exercise ${ei}, set ${si}.` };
+                    }
+                    if (s.completed !== undefined && typeof s.completed !== "boolean") {
+                        return { ok: false, error: `Invalid set completed flag at workout ${wi}, exercise ${ei}, set ${si}.` };
+                    }
+                    normalizedSets.push({
+                        weightKg: s.weightKg,
+                        reps: s.reps,
+                        completed: s.completed === undefined ? true : s.completed
+                    });
+                }
+
+                normalizedExercises.push({
+                    exerciseId: ex.exerciseId.trim(),
+                    name: ex.name.trim(),
+                    split,
+                    muscle,
+                    equipment,
+                    sets: normalizedSets
+                });
+            }
+
+            normalizedWorkouts.push({
+                id: workoutId,
+                createdAt,
+                date: w.date,
+                dayType: w.dayType.trim(),
+                notes: w.notes == null ? "" : w.notes,
+                exercises: normalizedExercises
+            });
+        }
+
+        if (fallbackIdCount > 0) {
+            warnings.push(`Assigned fallback IDs to ${fallbackIdCount} legacy workout(s) missing an id.`);
+        }
+        if (fallbackCreatedAtCount > 0) {
+            warnings.push(`Assigned sort timestamps to ${fallbackCreatedAtCount} legacy workout(s) missing createdAt.`);
+        }
+
+        const hasCustomExercises = raw.customExercises !== undefined;
+        let normalizedCustomExercises = null;
+        if (hasCustomExercises) {
+            if (!Array.isArray(raw.customExercises)) {
+                return { ok: false, error: "Invalid backup: customExercises must be an array." };
+            }
+            const seenExIds = new Set();
+            let dupCustomCount = 0;
+            normalizedCustomExercises = [];
+            for (let i = 0; i < raw.customExercises.length; i++) {
+                const ex = raw.customExercises[i];
+                if (!isPlainObject(ex)) {
+                    return { ok: false, error: `Invalid custom exercise at index ${i}.` };
+                }
+                if (typeof ex.id !== "string" || !ex.id.trim() || ex.id.trim().length > 120) {
+                    return { ok: false, error: `Invalid custom exercise id at index ${i}.` };
+                }
+                if (typeof ex.name !== "string" || !ex.name.trim() || ex.name.trim().length > 120) {
+                    return { ok: false, error: `Invalid custom exercise name at index ${i}.` };
+                }
+                const id = ex.id.trim();
+                if (seenExIds.has(id)) {
+                    dupCustomCount++;
+                    continue;
+                }
+                seenExIds.add(id);
+
+                let split = "";
+                if (ex.split !== undefined && ex.split !== null) {
+                    if (typeof ex.split !== "string" || ex.split.trim().length > 60) {
+                        return { ok: false, error: `Invalid custom exercise split at index ${i}.` };
+                    }
+                    split = ex.split.trim();
+                }
+                let muscle = "";
+                if (ex.muscle !== undefined && ex.muscle !== null) {
+                    if (typeof ex.muscle !== "string" || ex.muscle.trim().length > 60) {
+                        return { ok: false, error: `Invalid custom exercise muscle at index ${i}.` };
+                    }
+                    muscle = ex.muscle.trim();
+                }
+                let equipment = "";
+                if (ex.equipment !== undefined && ex.equipment !== null) {
+                    if (typeof ex.equipment !== "string" || ex.equipment.trim().length > 60) {
+                        return { ok: false, error: `Invalid custom exercise equipment at index ${i}.` };
+                    }
+                    equipment = ex.equipment.trim();
+                }
+
+                normalizedCustomExercises.push({
+                    id,
+                    name: ex.name.trim(),
+                    split,
+                    muscle,
+                    equipment
+                });
+            }
+            if (dupCustomCount > 0) {
+                warnings.push(`Skipped ${dupCustomCount} duplicate custom exercise ID(s).`);
+            }
+        }
+
+        const hasDayTypes = raw.dayTypes !== undefined;
+        let normalizedDayTypes = null;
+        if (hasDayTypes) {
+            if (!Array.isArray(raw.dayTypes)) {
+                return { ok: false, error: "Invalid backup: dayTypes must be an array." };
+            }
+            const seenDt = new Set();
+            normalizedDayTypes = [];
+            for (let i = 0; i < raw.dayTypes.length; i++) {
+                const dt = raw.dayTypes[i];
+                if (typeof dt !== "string" || !dt.trim() || dt.trim().length > 80) {
+                    return { ok: false, error: `Invalid day type at index ${i}.` };
+                }
+                const clean = dt.trim();
+                const key = clean.toLowerCase();
+                if (!seenDt.has(key)) {
+                    seenDt.add(key);
+                    normalizedDayTypes.push(clean);
+                }
+            }
+            if (normalizedDayTypes.length === 0) {
+                return { ok: false, error: "Invalid backup: dayTypes cannot be empty." };
+            }
+        }
+
+        const hasSettings = raw.settings !== undefined;
+        let normalizedSettings = null;
+        if (hasSettings) {
+            if (!isPlainObject(raw.settings)) {
+                return { ok: false, error: "Invalid backup: settings must be an object." };
+            }
+            normalizedSettings = sanitizeSettings(raw.settings);
+        }
+
+        return {
+            ok: true,
+            data: {
+                workouts: normalizedWorkouts,
+                customExercises: normalizedCustomExercises,
+                dayTypes: normalizedDayTypes,
+                settings: normalizedSettings
+            },
+            included: {
+                workouts: true,
+                customExercises: hasCustomExercises,
+                dayTypes: hasDayTypes,
+                settings: hasSettings
+            },
+            warnings
+        };
+    }
+
+    function sanitizeCsvCell(value) {
+        if (value == null) return `""`;
+        if (typeof value === "number") {
+            return Number.isFinite(value) ? `"${String(value)}"` : `""`;
+        }
+        let str = String(value);
+        if (/^[=+\-@\t\r]/.test(str) || /^\s+[=+\-@]/.test(str)) {
+            str = "'" + str;
+        }
+        return `"${str.replace(/"/g, '""')}"`;
+    }
+
     function loadFromStorage() {
         try {
             const w = JSON.parse(localStorage.getItem(STORAGE_KEYS.WORKOUTS) || "[]");
-            if (Array.isArray(w)) state.workouts = w;
+            if (Array.isArray(w)) {
+                state.workouts = w.filter((item) => isPlainObject(item) && Array.isArray(item.exercises));
+            }
         } catch (_) {
             state.workouts = [];
         }
 
         try {
             const ce = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_EXERCISES) || "[]");
-            if (Array.isArray(ce)) state.customExercises = ce;
+            if (Array.isArray(ce)) {
+                state.customExercises = ce
+                    .filter((e) => isPlainObject(e) && typeof e.id === "string" && e.id.trim() && typeof e.name === "string" && e.name.trim())
+                    .map((e) => ({
+                        id: e.id.trim(),
+                        name: e.name.trim(),
+                        split: typeof e.split === "string" ? e.split.trim() : "",
+                        muscle: typeof e.muscle === "string" ? e.muscle.trim() : "",
+                        equipment: typeof e.equipment === "string" ? e.equipment.trim() : ""
+                    }));
+            }
         } catch (_) {
             state.customExercises = [];
         }
 
         try {
             const dt = JSON.parse(localStorage.getItem(STORAGE_KEYS.DAY_TYPES) || "null");
-            if (Array.isArray(dt) && dt.length > 0) state.dayTypes = dt;
+            if (Array.isArray(dt) && dt.length > 0) {
+                const seen = new Set();
+                const cleaned = [];
+                dt.forEach((item) => {
+                    if (typeof item === "string" && item.trim()) {
+                        const val = item.trim();
+                        const k = val.toLowerCase();
+                        if (!seen.has(k)) {
+                            seen.add(k);
+                            cleaned.push(val);
+                        }
+                    }
+                });
+                if (cleaned.length > 0) state.dayTypes = cleaned;
+            }
         } catch (_) {
             state.dayTypes = [...DEFAULT_DAY_TYPES];
         }
@@ -337,9 +838,7 @@
         try {
             const st = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || "null");
             if (st && typeof st === "object") {
-                state.settings.unit = st.unit === "lb" ? "lb" : "kg";
-                state.settings.haptics = st.haptics !== false;
-                state.settings.keepScreenOn = Boolean(st.keepScreenOn);
+                state.settings = sanitizeSettings(st);
             }
         } catch (_) {
             // Keep defaults
@@ -347,13 +846,19 @@
 
         try {
             const dr = JSON.parse(localStorage.getItem(STORAGE_KEYS.DRAFT) || "null");
-            if (dr && typeof dr === "object" && Array.isArray(dr.exercises)) {
+            if (isPlainObject(dr) && Array.isArray(dr.exercises)) {
+                const safeExercises = dr.exercises
+                    .filter((ex) => isPlainObject(ex) && Array.isArray(ex.sets))
+                    .map((ex) => ({
+                        ...ex,
+                        sets: ex.sets.filter((s) => isPlainObject(s))
+                    }));
                 state.draft = {
-                    editingWorkoutId: dr.editingWorkoutId || null,
-                    date: dr.date || getTodayISO(),
-                    dayType: dr.dayType || state.dayTypes[0] || "Upper A",
-                    notes: dr.notes || "",
-                    exercises: dr.exercises
+                    editingWorkoutId: typeof dr.editingWorkoutId === "string" && dr.editingWorkoutId ? dr.editingWorkoutId : null,
+                    date: isValidISODate(dr.date) ? dr.date : getTodayISO(),
+                    dayType: typeof dr.dayType === "string" && dr.dayType.trim() ? dr.dayType : (state.dayTypes[0] || "Upper A"),
+                    notes: typeof dr.notes === "string" ? dr.notes : "",
+                    exercises: safeExercises
                 };
             }
         } catch (_) {
@@ -363,37 +868,57 @@
         recomputeAllWorkouts();
     }
 
-    function saveWorkouts() {
-        localStorage.setItem(STORAGE_KEYS.WORKOUTS, JSON.stringify(state.workouts));
-        updateStorageReadout();
+    function saveWorkouts(workoutsToSave = state.workouts) {
+        const ser = serializeForStorage(workoutsToSave);
+        if (!ser.ok) return { ok: false, isQuota: false, error: ser.error };
+        const res = safeSetStorageItem(STORAGE_KEYS.WORKOUTS, ser.json);
+        if (res.ok) updateStorageReadout();
+        return res;
     }
 
-    function saveCustomExercises() {
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_EXERCISES, JSON.stringify(state.customExercises));
-        updateStorageReadout();
+    function saveCustomExercises(customExercisesToSave = state.customExercises) {
+        const ser = serializeForStorage(customExercisesToSave);
+        if (!ser.ok) return { ok: false, isQuota: false, error: ser.error };
+        const res = safeSetStorageItem(STORAGE_KEYS.CUSTOM_EXERCISES, ser.json);
+        if (res.ok) updateStorageReadout();
+        return res;
     }
 
-    function saveDayTypes() {
-        localStorage.setItem(STORAGE_KEYS.DAY_TYPES, JSON.stringify(state.dayTypes));
-        updateStorageReadout();
+    function saveDayTypes(dayTypesToSave = state.dayTypes) {
+        const ser = serializeForStorage(dayTypesToSave);
+        if (!ser.ok) return { ok: false, isQuota: false, error: ser.error };
+        const res = safeSetStorageItem(STORAGE_KEYS.DAY_TYPES, ser.json);
+        if (res.ok) updateStorageReadout();
+        return res;
     }
 
-    function saveSettings() {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(state.settings));
-        updateStorageReadout();
+    function saveSettings(settingsToSave = state.settings) {
+        const ser = serializeForStorage(sanitizeSettings(settingsToSave));
+        if (!ser.ok) return { ok: false, isQuota: false, error: ser.error };
+        const res = safeSetStorageItem(STORAGE_KEYS.SETTINGS, ser.json);
+        if (res.ok) updateStorageReadout();
+        return res;
     }
 
-    function saveDraft() {
-        localStorage.setItem(STORAGE_KEYS.DRAFT, JSON.stringify(state.draft));
+    function saveDraft(draftToSave = state.draft) {
+        const ser = serializeForStorage(draftToSave);
+        if (!ser.ok) return { ok: false, isQuota: false, error: ser.error };
+        const res = safeSetStorageItem(STORAGE_KEYS.DRAFT, ser.json);
+        if (res.ok) draftSaveErrorActive = false;
+        return res;
     }
 
     function calculateStorageKB() {
-        let totalBytes = 0;
-        Object.values(STORAGE_KEYS).forEach((k) => {
-            const val = localStorage.getItem(k);
-            if (val) totalBytes += (k.length + val.length) * 2;
-        });
-        return (totalBytes / 1024).toFixed(1);
+        try {
+            let totalBytes = 0;
+            Object.values(STORAGE_KEYS).forEach((k) => {
+                const val = localStorage.getItem(k);
+                if (val) totalBytes += (k.length + val.length) * 2;
+            });
+            return (totalBytes / 1024).toFixed(1);
+        } catch (_) {
+            return "?";
+        }
     }
 
     function updateStorageReadout() {
@@ -543,8 +1068,16 @@
         };
     }
 
-    function recomputeAllWorkouts() {
-        const ordered = sortWorkoutsChronologically(state.workouts);
+    function recomputeWorkoutsList(list) {
+        const ordered = sortWorkoutsChronologically(
+            list.map((workout) => ({
+                ...workout,
+                exercises: (workout.exercises || []).map((ex) => ({
+                    ...ex,
+                    sets: Array.isArray(ex.sets) ? ex.sets.map((s) => ({ ...s })) : []
+                }))
+            }))
+        );
         const historyByEx = new Map();
 
         ordered.forEach((workout) => {
@@ -584,7 +1117,11 @@
             workout.totalVolumeKg = round2(workoutTotalVol);
         });
 
-        state.workouts = ordered.reverse();
+        return ordered.reverse();
+    }
+
+    function recomputeAllWorkouts() {
+        state.workouts = recomputeWorkoutsList(state.workouts);
     }
 
     function getPriorEntriesForDraft(exerciseId) {
@@ -622,16 +1159,14 @@
         const pillLabel = document.getElementById("wakeLockLabel");
         const settingsToggle = document.getElementById("wakeLockSettingsToggle");
 
+        const prevKeepScreenOn = state.settings.keepScreenOn;
         if (!("wakeLock" in navigator)) {
             state.settings.keepScreenOn = false;
             pillBtn.classList.remove("active");
             pillBtn.setAttribute("aria-pressed", "false");
             settingsToggle.checked = false;
             if (enable) showToast("Wake Lock requires HTTPS on Chrome/Samsung Internet.");
-            return;
-        }
-
-        if (enable) {
+        } else if (enable) {
             try {
                 state.wakeLockSentinel = await navigator.wakeLock.request("screen");
                 state.settings.keepScreenOn = true;
@@ -668,14 +1203,21 @@
             pillLabel.textContent = "Awake";
             settingsToggle.checked = false;
         }
-        saveSettings();
+        const saveRes = saveSettings(state.settings);
+        if (!saveRes.ok) {
+            state.settings.keepScreenOn = prevKeepScreenOn;
+            settingsToggle.checked = prevKeepScreenOn;
+            showToast(formatStorageError(saveRes, "save Wake Lock preference"));
+        }
     }
 
-    document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && state.settings.keepScreenOn) {
-            setWakeLock(true);
-        }
-    });
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible" && state.settings.keepScreenOn) {
+                setWakeLock(true);
+            }
+        });
+    }
 
     function formatTimer(sec) {
         const s = Math.max(0, Math.ceil(sec));
@@ -839,7 +1381,7 @@
         }
 
         emptyState.classList.add("hidden");
-        const unit = state.settings.unit;
+        const unit = escapeHtml(state.settings.unit);
         const stepLabel = getStepSizeDisplay();
 
         container.innerHTML = state.draft.exercises
@@ -1118,11 +1660,16 @@
             ]
         });
 
-        saveDraft();
+        const draftRes = saveDraft();
         closeExercisePicker();
         renderLogView();
         triggerHaptic(18);
-        showToast(`Added ${exDef.name}`);
+        if (draftRes.ok) {
+            showToast(`Added ${exDef.name}`);
+        } else {
+            notifyDraftSaveFailure(draftRes);
+            showToast(`Added ${exDef.name} in memory only — NOT saved to phone storage!`);
+        }
     }
 
     /* ==================== SAVE / EDIT / DISCARD WORKOUT ==================== */
@@ -1156,31 +1703,42 @@
         }
 
         const isEditing = Boolean(state.draft.editingWorkoutId);
+        let candidateWorkouts;
 
         if (isEditing) {
-            const idx = state.workouts.findIndex((w) => w.id === state.draft.editingWorkoutId);
-            if (idx !== -1) {
-                state.workouts[idx] = {
-                    ...state.workouts[idx],
+            candidateWorkouts = state.workouts.map((w) =>
+                w.id === state.draft.editingWorkoutId
+                    ? {
+                        ...w,
+                        date: state.draft.date,
+                        dayType: state.draft.dayType,
+                        notes: state.draft.notes.trim(),
+                        exercises: cleanedExercises
+                    }
+                    : w
+            );
+        } else {
+            candidateWorkouts = [
+                ...state.workouts,
+                {
+                    id: `w_${Date.now()}`,
+                    createdAt: Date.now(),
                     date: state.draft.date,
                     dayType: state.draft.dayType,
                     notes: state.draft.notes.trim(),
                     exercises: cleanedExercises
-                };
-            }
-        } else {
-            state.workouts.push({
-                id: `w_${Date.now()}`,
-                createdAt: Date.now(),
-                date: state.draft.date,
-                dayType: state.draft.dayType,
-                notes: state.draft.notes.trim(),
-                exercises: cleanedExercises
-            });
+                }
+            ];
         }
 
-        recomputeAllWorkouts();
-        saveWorkouts();
+        const nextWorkouts = recomputeWorkoutsList(candidateWorkouts);
+        const saveRes = saveWorkouts(nextWorkouts);
+        if (!saveRes.ok) {
+            showToast(formatStorageError(saveRes, "save workout (your draft was kept intact)"));
+            return;
+        }
+
+        state.workouts = nextWorkouts;
 
         const nextDayMap = {
             "Upper A": "Lower A",
@@ -1192,17 +1750,22 @@
             ? nextDayMap[state.draft.dayType]
             : state.draft.dayType;
 
-        state.draft = {
+        const nextDraft = {
             editingWorkoutId: null,
             date: getTodayISO(),
             dayType: nextDay,
             notes: "",
             exercises: []
         };
-        saveDraft();
+        const draftRes = saveDraft(nextDraft);
+        state.draft = nextDraft;
         renderLogView();
         triggerHaptic([30, 40, 40]);
-        showToast(isEditing ? "Workout updated!" : "Workout saved! Check Progress for alerts.");
+        if (draftRes.ok) {
+            showToast(isEditing ? "Workout updated!" : "Workout saved! Check Progress for alerts.");
+        } else {
+            showToast("Workout saved, but draft could not be cleared from storage — avoid saving a duplicate!");
+        }
     }
 
     /* ==================== HISTORY TAB ==================== */
@@ -1227,7 +1790,7 @@
             return;
         }
 
-        const unit = state.settings.unit;
+        const unit = escapeHtml(state.settings.unit);
         listEl.innerHTML = filtered
             .map((w) => {
                 const hasDrop = (w.exercises || []).some((e) => e.status === "dropped" || e.status === "plateau");
@@ -1286,14 +1849,19 @@
         const w = state.workouts.find((item) => item.id === workoutId);
         if (!w) return;
 
-        state.draft = {
+        const nextDraft = {
             editingWorkoutId: w.id,
             date: w.date,
             dayType: w.dayType,
             notes: w.notes || "",
             exercises: JSON.parse(JSON.stringify(w.exercises || []))
         };
-        saveDraft();
+        const draftRes = saveDraft(nextDraft);
+        if (!draftRes.ok) {
+            showToast(formatStorageError(draftRes, "open workout in editor"));
+            return;
+        }
+        state.draft = nextDraft;
         renderLogView();
         switchTab("log");
         showToast(`Editing ${w.dayType} (${w.date})`);
@@ -1301,9 +1869,14 @@
 
     function deleteWorkout(workoutId) {
         if (!confirm("Delete this saved workout? This cannot be undone.")) return;
-        state.workouts = state.workouts.filter((w) => w.id !== workoutId);
-        recomputeAllWorkouts();
-        saveWorkouts();
+        const nextWorkouts = recomputeWorkoutsList(state.workouts.filter((w) => w.id !== workoutId));
+        const saveRes = saveWorkouts(nextWorkouts);
+        if (!saveRes.ok) {
+            showToast(formatStorageError(saveRes, "delete workout"));
+            renderHistory();
+            return;
+        }
+        state.workouts = nextWorkouts;
         renderHistory();
         showToast("Workout deleted.");
     }
@@ -1576,7 +2149,7 @@
             .join("");
 
         const latest = coords[coords.length - 1];
-        const latestBadge = `<text x="${W - padR}" y="12" fill="#93c5fd" font-size="10" font-weight="700" text-anchor="end">Latest: ${formatNum(latest.val)} ${unit}</text>`;
+        const latestBadge = `<text x="${W - padR}" y="12" fill="#93c5fd" font-size="10" font-weight="700" text-anchor="end">Latest: ${formatNum(latest.val)} ${escapeHtml(unit)}</text>`;
 
         return `
       <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Strength progress chart">
@@ -1658,24 +2231,119 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function exportJsonBackup() {
-        const payload = {
+    function formatTimestampForFilename(date = new Date()) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, "0");
+        const d = String(date.getDate()).padStart(2, "0");
+        const hh = String(date.getHours()).padStart(2, "0");
+        const mm = String(date.getMinutes()).padStart(2, "0");
+        const ss = String(date.getSeconds()).padStart(2, "0");
+        return `${y}-${m}-${d}-${hh}${mm}${ss}`;
+    }
+
+    function buildBackupPayload() {
+        return {
             app: "Get Bigger",
             version: 2,
             exportedAt: new Date().toISOString(),
-            settings: state.settings,
+            settings: sanitizeSettings(state.settings),
             dayTypes: state.dayTypes,
             customExercises: state.customExercises,
             workouts: state.workouts
         };
-        downloadFile(`get-bigger-backup-${getTodayISO()}.json`, JSON.stringify(payload, null, 2), "application/json");
-        showToast("JSON backup downloaded!");
+    }
+
+    function generateAndDownloadSafetyBackup(payload) {
+        let url = null;
+        let anchor = null;
+        try {
+            const serialized = JSON.stringify(payload, null, 2);
+            if (typeof serialized !== "string" || serialized.length === 0) {
+                return { ok: false, error: "Serialized safety backup was empty." };
+            }
+            const filename = `get-bigger-pre-import-safety-${formatTimestampForFilename()}.json`;
+            const blob = new Blob([serialized], { type: "application/json" });
+            if (!blob || blob.size === 0) {
+                return { ok: false, error: "Generated safety backup blob was empty." };
+            }
+            url = URL.createObjectURL(blob);
+            if (!url) {
+                return { ok: false, error: "Could not create download URL for safety backup." };
+            }
+            anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            anchor = null;
+            setTimeout(() => {
+                try { URL.revokeObjectURL(url); } catch (_) { }
+            }, 1000);
+            return { ok: true, filename };
+        } catch (err) {
+            if (anchor && anchor.parentNode) {
+                try { anchor.parentNode.removeChild(anchor); } catch (_) { }
+            }
+            if (url) {
+                try { URL.revokeObjectURL(url); } catch (_) { }
+            }
+            return { ok: false, error: (err && err.message) || "Failed to generate safety backup." };
+        }
+    }
+
+    function buildImportScopeSummary(result) {
+        const { data, included, warnings } = result;
+        const isPartial = !included.customExercises || !included.dayTypes || !included.settings;
+        const lines = [
+            isPartial ? "Partial Backup Import — Review Changes" : "Replace Backup Data — Review Changes",
+            "",
+            `- Workouts: REPLACE ${state.workouts.length} existing with ${data.workouts.length} from backup.`
+        ];
+
+        if (included.customExercises) {
+            lines.push(`- Custom exercises: REPLACE ${state.customExercises.length} existing with ${data.customExercises.length} from backup.`);
+        } else {
+            lines.push(`- Custom exercises: NOT included in backup — your ${state.customExercises.length} existing custom exercises will be RETAINED.`);
+        }
+
+        if (included.dayTypes) {
+            lines.push(`- Day types: REPLACE ${state.dayTypes.length} existing with ${data.dayTypes.length} from backup.`);
+        } else {
+            lines.push(`- Day types: NOT included in backup — your ${state.dayTypes.length} existing day types will be RETAINED.`);
+        }
+
+        if (included.settings) {
+            lines.push(`- Settings: REPLACE with sanitized values from backup (${data.settings.unit}, haptics: ${data.settings.haptics ? "on" : "off"}, keepScreenOn: ${data.settings.keepScreenOn ? "on" : "off"}).`);
+        } else {
+            lines.push("- Settings: NOT included in backup — your current settings will be RETAINED.");
+        }
+
+        if (state.draft.editingWorkoutId) {
+            lines.push("- Active draft edit mode will be exited (unsaved draft exercises kept on screen).");
+        }
+        if (warnings.length > 0) {
+            lines.push("", "Notes:", ...warnings.map((w) => `• ${w}`));
+        }
+        if (isPartial) {
+            lines.push("", "Note: Because some categories are omitted, this is NOT a complete replacement of all data.");
+        }
+        lines.push("", "Continue to the safety backup step?");
+        return { message: lines.join("\n"), isPartial };
+    }
+
+    function exportJsonBackup() {
+        try {
+            const payload = buildBackupPayload();
+            downloadFile(`get-bigger-backup-${getTodayISO()}.json`, JSON.stringify(payload, null, 2), "application/json");
+            showToast("JSON backup downloaded!");
+        } catch (_) {
+            showToast("Could not generate JSON backup.");
+        }
     }
 
     function exportCsvSpreadsheet() {
-        const rows = [
-            ["Date", "Day Type", "Exercise", "Split", "Muscle", "Set #", "Weight (kg)", "Reps", "Est 1RM (kg)", "Status", "Notes"]
-        ];
+        const rows = [CSV_HEADERS];
 
         sortWorkoutsChronologically(state.workouts).forEach((w) => {
             (w.exercises || []).forEach((ex) => {
@@ -1698,7 +2366,7 @@
         });
 
         const csvText = rows
-            .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+            .map((r) => r.map(sanitizeCsvCell).join(","))
             .join("\n");
 
         downloadFile(`get-bigger-workouts-${getTodayISO()}.csv`, csvText, "text/csv;charset=utf-8");
@@ -1707,35 +2375,139 @@
 
     function handleImportJsonFile(file) {
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const data = JSON.parse(e.target.result);
-                if (!data || !Array.isArray(data.workouts)) {
-                    showToast("Invalid backup file format.");
-                    return;
-                }
-                if (!confirm(`Import ${data.workouts.length} workouts? This will replace your current local data.`)) {
-                    return;
-                }
-                state.workouts = data.workouts;
-                if (Array.isArray(data.customExercises)) state.customExercises = data.customExercises;
-                if (Array.isArray(data.dayTypes) && data.dayTypes.length > 0) state.dayTypes = data.dayTypes;
-                if (data.settings && typeof data.settings === "object") {
-                    state.settings = { ...state.settings, ...data.settings };
-                }
+        if (typeof file.size === "number" && file.size > MAX_BACKUP_FILE_BYTES) {
+            showToast("Backup file is too large (max 10 MB). Import cancelled.");
+            return;
+        }
 
-                recomputeAllWorkouts();
-                saveWorkouts();
-                saveCustomExercises();
-                saveDayTypes();
-                saveSettings();
-                renderLogView();
-                renderSettings();
-                showToast(`Imported ${state.workouts.length} workouts!`);
+        const reader = new FileReader();
+        reader.onerror = () => {
+            showToast("Could not read JSON file. Existing data was not changed.");
+        };
+        reader.onload = (e) => {
+            // Step 1: Parse & validate complete backup BEFORE touching any data
+            let parsed;
+            try {
+                parsed = JSON.parse(e.target.result);
             } catch (_) {
-                showToast("Could not read JSON file.");
+                showToast("Invalid JSON syntax. Existing data was not changed.");
+                return;
             }
+
+            const validation = validateAndNormalizeBackup(parsed);
+            if (!validation.ok) {
+                showToast(`Import cancelled: ${validation.error}`);
+                return;
+            }
+
+            // Step 2: Explicit Replace vs. Retained category confirmation
+            const scopeSummary = buildImportScopeSummary(validation);
+            if (!confirm(scopeSummary.message)) {
+                showToast("Import cancelled — existing data was NOT modified.");
+                return;
+            }
+
+            // Step 3: Mandatory safety backup + pause for user verification in Downloads
+            const hasExistingData = state.workouts.length > 0 || state.customExercises.length > 0;
+            let safetyFilename = null;
+            if (hasExistingData) {
+                const safetyRes = generateAndDownloadSafetyBackup(buildBackupPayload());
+                if (!safetyRes.ok) {
+                    showToast("Import cancelled: could not generate safety backup. Your existing data was NOT changed.");
+                    return;
+                }
+                safetyFilename = safetyRes.filename;
+
+                const verified = confirm(
+                    `Safety backup download triggered:\n` +
+                    `${safetyFilename}\n\n` +
+                    `Please open your Downloads folder and confirm this file is visible and saved before continuing.\n\n` +
+                    `Press OK ONLY if you can verify the backup file. Press Cancel to keep all existing data untouched.`
+                );
+                if (!verified) {
+                    showToast("Import cancelled — existing data was NOT modified.");
+                    return;
+                }
+            }
+
+            // Step 4: Prepare serialized writes (WORKOUTS first, only replaced categories + draft edit exit)
+            const nextWorkouts = recomputeWorkoutsList(validation.data.workouts);
+            const entries = [];
+
+            const wSer = serializeForStorage(nextWorkouts);
+            if (!wSer.ok) {
+                showToast("Import cancelled: could not serialize workouts. Existing data was not changed.");
+                return;
+            }
+            entries.push({ key: STORAGE_KEYS.WORKOUTS, value: wSer.json });
+
+            if (validation.included.customExercises) {
+                const ceSer = serializeForStorage(validation.data.customExercises);
+                if (!ceSer.ok) {
+                    showToast("Import cancelled: could not serialize custom exercises.");
+                    return;
+                }
+                entries.push({ key: STORAGE_KEYS.CUSTOM_EXERCISES, value: ceSer.json });
+            }
+
+            if (validation.included.dayTypes) {
+                const dtSer = serializeForStorage(validation.data.dayTypes);
+                if (!dtSer.ok) {
+                    showToast("Import cancelled: could not serialize day types.");
+                    return;
+                }
+                entries.push({ key: STORAGE_KEYS.DAY_TYPES, value: dtSer.json });
+            }
+
+            if (validation.included.settings) {
+                const stSer = serializeForStorage(validation.data.settings);
+                if (!stSer.ok) {
+                    showToast("Import cancelled: could not serialize settings.");
+                    return;
+                }
+                entries.push({ key: STORAGE_KEYS.SETTINGS, value: stSer.json });
+            }
+
+            const exitingEditMode = Boolean(state.draft.editingWorkoutId);
+            const nextDraft = exitingEditMode ? { ...state.draft, editingWorkoutId: null } : state.draft;
+            if (exitingEditMode) {
+                const drSer = serializeForStorage(nextDraft);
+                if (!drSer.ok) {
+                    showToast("Import cancelled: could not serialize draft state.");
+                    return;
+                }
+                entries.push({ key: STORAGE_KEYS.DRAFT, value: drSer.json });
+            }
+
+            const commitRes = commitStorageUpdates(entries);
+            if (!commitRes.ok) {
+                if (commitRes.partialFailure) {
+                    const safetyNote = safetyFilename ? `Safety backup file: ${safetyFilename}` : "";
+                    reportPartialStorageFailure("Backup import", commitRes, safetyNote);
+                } else {
+                    showToast(formatStorageError(commitRes, "import backup (previous data was restored)"));
+                }
+                return;
+            }
+
+            // Only update live in-memory state after ALL writes succeeded
+            state.workouts = nextWorkouts;
+            if (validation.included.customExercises) state.customExercises = validation.data.customExercises;
+            if (validation.included.dayTypes) state.dayTypes = validation.data.dayTypes;
+            if (validation.included.settings) state.settings = validation.data.settings;
+            if (exitingEditMode) state.draft = nextDraft;
+
+            updateStorageReadout();
+            renderLogView();
+            renderSettings();
+
+            const retained = [];
+            if (!validation.included.customExercises) retained.push("custom exercises");
+            if (!validation.included.dayTypes) retained.push("day types");
+            if (!validation.included.settings) retained.push("settings");
+            const retainedNote = retained.length > 0 ? ` (existing ${retained.join(", ")} retained)` : "";
+            const editNote = exitingEditMode ? " Exited edit mode." : "";
+            showToast(`Imported ${state.workouts.length} workouts${retainedNote}.${editNote}`);
         };
         reader.readAsText(file);
     }
@@ -1790,18 +2562,21 @@
         // Log Session Metadata
         document.getElementById("workoutDayType").addEventListener("change", (e) => {
             state.draft.dayType = e.target.value;
-            saveDraft();
+            const draftRes = saveDraft();
+            if (!draftRes.ok) notifyDraftSaveFailure(draftRes);
         });
 
         document.getElementById("workoutDate").addEventListener("change", (e) => {
             state.draft.date = e.target.value || getTodayISO();
-            saveDraft();
+            const draftRes = saveDraft();
+            if (!draftRes.ok) notifyDraftSaveFailure(draftRes);
             renderLogView();
         });
 
         document.getElementById("workoutNotes").addEventListener("input", (e) => {
             state.draft.notes = e.target.value;
-            saveDraft();
+            const draftRes = saveDraft();
+            if (!draftRes.ok) notifyDraftSaveFailure(draftRes);
         });
 
         // Delegated Events on Active Exercises List
@@ -1817,6 +2592,7 @@
             const ex = state.draft.exercises[exIdx];
             if (!ex) return;
 
+            let copiedLast = false;
             if (action === "remove-exercise") {
                 state.draft.exercises.splice(exIdx, 1);
             } else if (action === "copy-last") {
@@ -1827,7 +2603,7 @@
                         reps: s.reps,
                         completed: false
                     }));
-                    showToast("Copied last session's sets.");
+                    copiedLast = true;
                 }
             } else if (action === "step-weight") {
                 const set = ex.sets[setIdx];
@@ -1862,8 +2638,17 @@
                 }
             }
 
-            saveDraft();
+            const draftRes = saveDraft();
             renderLogView();
+            if (!draftRes.ok) {
+                if (copiedLast) {
+                    showToast("Copied in memory only — NOT saved to phone storage!");
+                } else {
+                    notifyDraftSaveFailure(draftRes);
+                }
+            } else if (copiedLast) {
+                showToast("Copied last session's sets.");
+            }
         });
 
         exListEl.addEventListener("input", (e) => {
@@ -1884,7 +2669,8 @@
                 const parsed = parseInt(cleaned, 10);
                 set.reps = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
             }
-            saveDraft();
+            const draftRes = saveDraft();
+            if (!draftRes.ok) notifyDraftSaveFailure(draftRes);
             updateLiveSummaryStrip();
         });
 
@@ -1901,23 +2687,36 @@
         document.getElementById("discardWorkoutBtn").addEventListener("click", () => {
             if (state.draft.exercises.length === 0 && !state.draft.notes) return;
             if (!confirm("Clear the current workout draft?")) return;
-            state.draft.editingWorkoutId = null;
-            state.draft.exercises = [];
-            state.draft.notes = "";
-            saveDraft();
+            const nextDraft = {
+                ...state.draft,
+                editingWorkoutId: null,
+                exercises: [],
+                notes: ""
+            };
+            const draftRes = saveDraft(nextDraft);
+            if (!draftRes.ok) {
+                showToast(formatStorageError(draftRes, "clear draft (draft kept intact)"));
+                return;
+            }
+            state.draft = nextDraft;
             renderLogView();
             showToast("Draft cleared.");
         });
 
         document.getElementById("cancelEditBtn").addEventListener("click", () => {
-            state.draft = {
+            const nextDraft = {
                 editingWorkoutId: null,
                 date: getTodayISO(),
                 dayType: state.dayTypes[0] || "Upper A",
                 notes: "",
                 exercises: []
             };
-            saveDraft();
+            const draftRes = saveDraft(nextDraft);
+            if (!draftRes.ok) {
+                showToast(formatStorageError(draftRes, "cancel edit (draft kept intact)"));
+                return;
+            }
+            state.draft = nextDraft;
             renderLogView();
             showToast("Edit cancelled.");
         });
@@ -1980,8 +2779,13 @@
                 equipment: document.getElementById("customExEquipment").value
             };
 
-            state.customExercises.push(newEx);
-            saveCustomExercises();
+            const nextCustom = [...state.customExercises, newEx];
+            const saveRes = saveCustomExercises(nextCustom);
+            if (!saveRes.ok) {
+                showToast(formatStorageError(saveRes, "save custom exercise (form kept open)"));
+                return;
+            }
+            state.customExercises = nextCustom;
             document.getElementById("customExerciseModal").classList.add("hidden");
             addExerciseToDraft(newEx.id);
         });
@@ -2021,8 +2825,15 @@
         // Settings Controls
         document.querySelectorAll("#unitToggle .seg-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
-                state.settings.unit = btn.dataset.unit;
-                saveSettings();
+                const nextUnit = btn.dataset.unit === "lb" ? "lb" : "kg";
+                const nextSettings = { ...state.settings, unit: nextUnit };
+                const saveRes = saveSettings(nextSettings);
+                if (!saveRes.ok) {
+                    renderSettings();
+                    showToast(formatStorageError(saveRes, "save unit preference"));
+                    return;
+                }
+                state.settings = sanitizeSettings(nextSettings);
                 renderSettings();
                 renderLogView();
                 showToast(`Switched unit to ${state.settings.unit}`);
@@ -2030,8 +2841,16 @@
         });
 
         document.getElementById("hapticsToggle").addEventListener("change", (e) => {
-            state.settings.haptics = e.target.checked;
-            saveSettings();
+            const prevVal = state.settings.haptics;
+            const nextVal = e.target.checked;
+            const nextSettings = { ...state.settings, haptics: nextVal };
+            const saveRes = saveSettings(nextSettings);
+            if (!saveRes.ok) {
+                e.target.checked = prevVal;
+                showToast(formatStorageError(saveRes, "save haptics preference"));
+                return;
+            }
+            state.settings = sanitizeSettings(nextSettings);
             if (state.settings.haptics) triggerHaptic(25);
         });
 
@@ -2048,8 +2867,13 @@
                 showToast("That day type already exists.");
                 return;
             }
-            state.dayTypes.push(val);
-            saveDayTypes();
+            const nextDayTypes = [...state.dayTypes, val];
+            const saveRes = saveDayTypes(nextDayTypes);
+            if (!saveRes.ok) {
+                showToast(formatStorageError(saveRes, "add day type (input kept intact)"));
+                return;
+            }
+            state.dayTypes = nextDayTypes;
             input.value = "";
             populateDayTypeSelects();
             renderSettings();
@@ -2067,14 +2891,44 @@
                 const nextName = prompt("Rename workout day type:", oldName);
                 if (!nextName || !nextName.trim()) return;
                 const clean = nextName.trim();
-                state.dayTypes[idx] = clean;
-                if (state.draft.dayType === oldName) state.draft.dayType = clean;
-                state.workouts.forEach((w) => {
-                    if (w.dayType === oldName) w.dayType = clean;
-                });
-                saveDayTypes();
-                saveWorkouts();
-                saveDraft();
+                const nextDayTypes = state.dayTypes.map((dt, i) => (i === idx ? clean : dt));
+                const nextWorkouts = state.workouts.map((w) => (w.dayType === oldName ? { ...w, dayType: clean } : w));
+                const draftAffected = state.draft.dayType === oldName;
+                const nextDraft = draftAffected ? { ...state.draft, dayType: clean } : state.draft;
+
+                const wSer = serializeForStorage(nextWorkouts);
+                const dtSer = serializeForStorage(nextDayTypes);
+                if (!wSer.ok || !dtSer.ok) {
+                    showToast("Could not serialize updated day types.");
+                    return;
+                }
+                const entries = [
+                    { key: STORAGE_KEYS.WORKOUTS, value: wSer.json },
+                    { key: STORAGE_KEYS.DAY_TYPES, value: dtSer.json }
+                ];
+                if (draftAffected) {
+                    const drSer = serializeForStorage(nextDraft);
+                    if (!drSer.ok) {
+                        showToast("Could not serialize updated draft.");
+                        return;
+                    }
+                    entries.push({ key: STORAGE_KEYS.DRAFT, value: drSer.json });
+                }
+
+                const commitRes = commitStorageUpdates(entries);
+                if (!commitRes.ok) {
+                    if (commitRes.partialFailure) {
+                        reportPartialStorageFailure("Day type rename", commitRes);
+                    } else {
+                        showToast(formatStorageError(commitRes, "rename day type (previous data was restored)"));
+                    }
+                    return;
+                }
+
+                state.dayTypes = nextDayTypes;
+                state.workouts = nextWorkouts;
+                if (draftAffected) state.draft = nextDraft;
+                updateStorageReadout();
                 populateDayTypeSelects();
                 renderSettings();
                 showToast(`Renamed to "${clean}"`);
@@ -2084,8 +2938,38 @@
                     return;
                 }
                 if (!confirm(`Remove "${oldName}" from your split list?`)) return;
-                state.dayTypes.splice(idx, 1);
-                saveDayTypes();
+                const nextDayTypes = state.dayTypes.filter((_, i) => i !== idx);
+                const draftAffected = state.draft.dayType === oldName;
+                const nextDraft = draftAffected ? { ...state.draft, dayType: nextDayTypes[0] } : state.draft;
+
+                const dtSer = serializeForStorage(nextDayTypes);
+                if (!dtSer.ok) {
+                    showToast("Could not serialize day types.");
+                    return;
+                }
+                const entries = [{ key: STORAGE_KEYS.DAY_TYPES, value: dtSer.json }];
+                if (draftAffected) {
+                    const drSer = serializeForStorage(nextDraft);
+                    if (!drSer.ok) {
+                        showToast("Could not serialize updated draft.");
+                        return;
+                    }
+                    entries.push({ key: STORAGE_KEYS.DRAFT, value: drSer.json });
+                }
+
+                const commitRes = commitStorageUpdates(entries);
+                if (!commitRes.ok) {
+                    if (commitRes.partialFailure) {
+                        reportPartialStorageFailure("Day type removal", commitRes);
+                    } else {
+                        showToast(formatStorageError(commitRes, "remove day type (previous data was restored)"));
+                    }
+                    return;
+                }
+
+                state.dayTypes = nextDayTypes;
+                if (draftAffected) state.draft = nextDraft;
+                updateStorageReadout();
                 populateDayTypeSelects();
                 renderSettings();
                 showToast(`Removed "${oldName}"`);
@@ -2106,7 +2990,20 @@
         document.getElementById("clearAllDataBtn").addEventListener("click", () => {
             if (!confirm("Erase ALL saved workouts, custom exercises, and settings?")) return;
             if (!confirm("Are you 100% sure? Make sure you exported a JSON backup first.")) return;
-            Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+            const failedKeys = [];
+            Object.values(STORAGE_KEYS).forEach((k) => {
+                const res = safeRemoveStorageItem(k);
+                if (!res.ok) failedKeys.push(k);
+            });
+            if (failedKeys.length > 0) {
+                alert(
+                    `Could not erase all local data. These storage key(s) failed to clear: ${failedKeys.join(", ")}.\n\n` +
+                    `Storage may be partially cleared or blocked by your browser.`
+                );
+                showToast("Could not erase all local data.");
+                updateStorageReadout();
+                return;
+            }
             location.reload();
         });
 
@@ -2157,5 +3054,25 @@
         registerServiceWorker();
     }
 
-    init();
+    if (typeof document !== "undefined") {
+        init();
+    }
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = {
+            STORAGE_KEYS,
+            CSV_HEADERS,
+            MAX_BACKUP_FILE_BYTES,
+            escapeHtml,
+            isPlainObject,
+            isValidISODate,
+            sanitizeSettings,
+            isQuotaError,
+            safeSetStorageItem,
+            safeRemoveStorageItem,
+            commitStorageUpdates,
+            validateAndNormalizeBackup,
+            sanitizeCsvCell
+        };
+    }
 })();
